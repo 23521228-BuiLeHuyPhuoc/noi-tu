@@ -97,8 +97,10 @@ const RoomFxOverlays = memo(
 
 /** Khung chung cho mọi màn trong phòng: nền Map, HUD kính mờ, hàng avatar 1–12 người, nội dung, vùng nút dưới */
 export function Shell({
-  game, room, strip = {}, children, bottom, scroll = true, overlay, wide = false, fullscreen = false, hideStrip = false, hideChat = false, keyboardAware = false, bare = false,
+  game, room, strip = {}, children, bottom, scroll = true, overlay, wide = false, fullscreen = false, hideStrip = false, hideChat = false, keyboardAware = false, bare = false, maxWidth,
 }: {
+  /** ghi đè bề ngang tối đa của khung (mặc định 640, hoặc 1120 khi `wide`) */
+  maxWidth?: number;
   game: Game;
   room: RoomState;
   strip?: StripOptions;
@@ -256,7 +258,7 @@ export function Shell({
     }}>
     <View style={{ flex: 1, backgroundColor: pal.bg }}>
       <MapBackdrop themeId={activeThemeId} smooth={smooth || room.phase === 'playing'} />
-      <View style={[styles.root, wide && styles.rootWide, fullscreen && styles.rootFullscreen, webKbInset > 0 && { paddingBottom: webKbInset }]}>
+      <View style={[styles.root, wide && styles.rootWide, fullscreen && styles.rootFullscreen, maxWidth ? { maxWidth } : null, webKbInset > 0 && { paddingBottom: webKbInset }]}>
         {!bare && (<>
         <View
           style={[

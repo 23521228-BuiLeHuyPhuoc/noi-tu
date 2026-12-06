@@ -41,6 +41,7 @@ const GAMES: GameType[] = [
   'family_feud',
   'who_is_it',
   'thoitrang',
+  'nhabachoc',
 ];
 
 type HomeFragment = 'games' | 'rooms' | 'shop' | 'profile';
@@ -54,15 +55,16 @@ const FRAGMENTS: { id: HomeFragment; label: string; icon: UiIconName }[] = [
 
 type Category = 'all' | 'party' | 'hidden' | 'coop' | 'word' | 'classic';
 const CATS: { id: Category; label: string; icon?: UiIconName; games?: GameType[] }[] = [
-  { id: 'all', label: 'Tất cả (18)', icon: 'LayoutGrid' },
+  { id: 'all', label: 'Tất cả (19)', icon: 'LayoutGrid' },
   { id: 'party', label: 'Nhóm đông', icon: 'PartyPopper', games: ['ve_doan', 'bom_tu', 'do_vui', 'ca_sau', 'boom_online', 'uno_mercy', 'family_feud', 'who_is_it', 'thoitrang'] },
   { id: 'hidden', label: 'Ẩn vai', icon: 'Eye', games: ['masoi', 'giandiep', 'who_is_it'] },
   { id: 'coop', label: 'Phối hợp & Cờ', icon: 'Swords', games: ['caro', 'croaksquad', 'boom_online'] },
-  { id: 'classic', label: 'Bàn hội chợ', icon: 'Dices', games: ['baucua', 'typhu', 'loto', 'uno_mercy'] },
+  { id: 'classic', label: 'Bàn hội chợ', icon: 'Dices', games: ['baucua', 'typhu', 'nhabachoc', 'loto', 'uno_mercy'] },
   { id: 'word', label: 'Từ vựng', icon: 'BookOpen', games: ['wordchain', 'wordchain_en', 'family_feud'] },
 ];
 
 const GAME_TAG: Partial<Record<GameType, string>> = {
+  nhabachoc: 'Mới',
   thoitrang: 'Mới',
   family_feud: 'Mới',
   who_is_it: 'Mới',

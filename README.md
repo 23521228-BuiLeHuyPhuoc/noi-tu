@@ -1,6 +1,6 @@
 # Xóm Lầy
 
-Đại tiệc game party & co-op đa người chơi ngay trên trình duyệt điện thoại & máy tính: **18 trò chơi** hỗ trợ tới **12 người / phòng**, giao diện **Mobile-First 4 Fragment** siêu mượt (chống lag GPU & chống bôi đen label cảm ứng), mời bằng link hoặc mã 6 ký tự:
+Đại tiệc game party & co-op đa người chơi ngay trên trình duyệt điện thoại & máy tính: **19 trò chơi** hỗ trợ tới **12 người / phòng**, giao diện **Mobile-First 4 Fragment** siêu mượt (chống lag GPU & chống bôi đen label cảm ứng), mời bằng link hoặc mã 6 ký tự:
 - 🔤 **Nối từ** & 🇬🇧 **Nối từ Anh** (1–8 người — 4 cấp độ khó tới *Địa Ngục 4s*, luật *Danh từ / Động từ / Tính từ / Cấm lặp chữ đầu* & Combo Streak)
 - 🦀 **Bầu cua** (1–12 người — Chế độ *Lộc Trời ×2/×3 & Bão Tam Hoa*, đặt nhanh *Đặt lại / Gấp x2 / Tất tay*)
 - 🏦 **Cờ tỷ phú** (2–6 người — Icon *Nhà tù / Vào tù* chuẩn Game-Icons/Fluent 3D, **ô Sân Bay hiện sẵn thành phố bay tới trước khi dẫm**, kèm chế độ *Lễ Hội x2, Hũ Độc Đắc & Mua Đứt 160%*)
@@ -18,6 +18,7 @@
 - 🎤 **Đấu Trường Khảo Sát (Family Feud)** (2–12 người — 260+ câu khảo sát lầy lội chia 2 đội Đỏ vs Xanh đoán sát nghĩa & cướp điểm)
 - 🕵️‍♀️ **Đoán Mặt Bí Ẩn (Who Is It)** (2–12 người — Chia 2 đội, 30–54 nhân vật, hỏi đặc điểm loại trừ tìm thẻ mật)
 - 👗 **Sàn Diễn Xóm Lầy (`thoitrang`)** (2–12 người — Phối đồ 3D theo **640+ chủ đề**, tủ đồ v4 **11 danh mục** với **6 dáng người, 14 biểu cảm & 167 món đồ** lưới icon 3D, xem preview chân dung trực tiếp cả phòng, sải bước catwalk với **11 tư thế tạo dáng** tự đổi biểu cảm, chấm sao nửa bước `1,0–5,0★` cùng **🤖 Giám khảo Máy**!)
+- 🧑‍🔬 **Nhà Bác Học (`nhabachoc`)** (2–6 người — Một đời người trên đường uốn khúc **90 ô**: Ở nhà → Mẫu giáo → Cấp 1/2/3 → Đại học → **36 nghề** → Nghỉ hưu, hoàn toàn nhờ **xúc xắc 3D số phận** `1–2 / 3–4 / 5–6`, CỔNG thi chuyển cấp có thể bỏ học, lưu ban hay lên lớp!)
 
 **Chơi ngay: <https://noi-tu-web.onrender.com>**
 
@@ -26,20 +27,20 @@
   - **473 biểu tượng Fluent Emoji 3D Shaded** đa tầng rực rỡ đóng gói tĩnh + hiệu ứng rung chấn `csshake` + lớp phủ **Holographic Prismatic Foil** 7 màu.
   - **15 Map / Chủ đề màu phòng** (5 miễn phí + 10 Map động Ruby: Tết Cổ Truyền, Hoa Anh Đào, Chợ Đêm, Sàn Disco Bất Ổn, Đầm Lầy Quái Chiêu, Sòng Bài Hoàng Gia, Thủy Cung Thần Long, Ma Trận Hacker, Cung Điện Ngân Hà, Điện Hoàng Kim Tỷ Phú).
   - **146 vật phẩm Shop Ruby + Sân Khấu Xem Thử Ghim Đỉnh (`ShopPreviewDock`)**: cuộn xuống tận cuối danh sách bấm Mua / Trang bị / Xem thử vẫn thấy ngay diện mạo mới trên đỉnh màn hình mà không cần cuộn ngược lên; gồm **8 ô trang bị VIP** (`frame`, `nameFx`, `aura`, `entrance`, `pet`, `title`, `chatBubble`, `roomTheme`), **Cấp bậc VIP Phú Hào 1→6** (*Chí Tôn Vũ Trụ*), **28 tuyệt kỹ chọc trả Ruby** và **15 Siêu Quà Đại Gia** (tới *Ngai Vàng Vô Cực 10.000 💎*).
-  - **Tối ưu chống lag phòng 12 người & Mobile Touch Hygiene**: Code-splitting `React.lazy` tách chunk 18 màn chơi (tách riêng bundle `three` chỉ tải khi vào **Sàn Diễn Xóm Lầy**), gỡ bỏ `drop-shadow` FBO nặng trên hàng trăm SVG icon, `content-visibility: auto` cho danh sách 146 món Shop, chống bôi đen chữ khi nhấn giữ nút cảm ứng (`user-select: none; -webkit-touch-callout: none`) và chế độ **⚡ Siêu mượt**.
+  - **Tối ưu chống lag phòng 12 người & Mobile Touch Hygiene**: Code-splitting `React.lazy` tách chunk 19 màn chơi (tách riêng bundle `three` chỉ tải khi vào **Sàn Diễn Xóm Lầy**), gỡ bỏ `drop-shadow` FBO nặng trên hàng trăm SVG icon, `content-visibility: auto` cho danh sách 146 món Shop, chống bôi đen chữ khi nhấn giữ nút cảm ứng (`user-select: none; -webkit-touch-callout: none`) và chế độ **⚡ Siêu mượt**.
 - Cài như app: Android (Chrome) → menu ⋮ → **Thêm vào màn hình chính**. iPhone (Safari) → nút Chia sẻ → **Thêm vào MH chính**.
 
 ```
 noi-tu/
   shared/   kiểu dữ liệu, từ vựng, vật lý 2D Croak Squad & Boom Online, UNO No Mercy, Đố Vui CNTT, Cá Sấu, Lô Tô, Caro, Ma Sói, Gián Điệp, Family Feud, Who Is It, Sàn Diễn 3D v4 (danh mục 167 món + 640 chủ đề + Giám khảo Máy), Map & Shop VIP
-  server/   Node.js + Socket.IO, trọng tài & bảo mật perPlayerView cho cả 18 game + bộ kiểm thử tự động toàn diện
-    src/games/   wordchain, baucua, typhu, masoi, giandiep, vedoan, bomtu, dovui, loto, caro, croaksquad, casau, boom, unomercy, familyfeud, whoisit, thoitrang
+  server/   Node.js + Socket.IO, trọng tài & bảo mật perPlayerView cho cả 19 game + bộ kiểm thử tự động toàn diện
+    src/games/   wordchain, baucua, typhu, masoi, giandiep, vedoan, bomtu, dovui, loto, caro, croaksquad, casau, boom, unomercy, familyfeud, whoisit, thoitrang, nhabachoc
   app/      giao diện React Native Web (Expo) — 4-Fragment Mobile UI, engine 3D Three.js (`src/thoitrang3d/`), Fluent Emoji 3D, Game-Icons, DiceBear Meme Avatars, Lucide, CSShake, Holofoil Shaders
   e2e/      test trình duyệt thật (Playwright đa khung hình Mobile + Landscape + Desktop & kiểm tra hình ảnh 18 game)
   docs/     tài liệu thiết kế & nghiên cứu các phase (00–37) & superpowers specs
 ```
 
-## Tóm tắt 18 trò chơi (Sắp xếp Cũ → Mới)
+## Tóm tắt 19 trò chơi (Sắp xếp Cũ → Mới)
 
 1. **Nối từ (`wordchain`, 1–8 người)**: Kho ~114.900 từ tiếng Việt, 4 mức độ khó (`Dễ 40s`, `Chuẩn 30s`, `Khó 15s→6s`, `Địa Ngục 8s→4s`) và luật từ loại (`Danh từ`, `Động từ`, `Tính từ`, `Cấm lặp chữ đầu`).
 2. **Nối từ Anh (`wordchain_en`, 1–8 người)**: Kho 210.987 từ tiếng Anh, dịch ngược bộ gõ Telex/VNI, giải nghĩa tiếng Việt + IPA, hỗ trợ đầy đủ 4 độ khó & luật từ loại.
@@ -59,6 +60,7 @@ noi-tu/
 16. **Đấu Trường Khảo Sát — Family Feud (`family_feud`, 2–12 người)**: 260+ câu khảo sát chia 2 đội Đỏ vs Xanh, đối đầu giành lượt, 3 dấu X cướp điểm và vòng Chung Kết.
 17. **Đoán Mặt Bí Ẩn — Who Is It (`who_is_it`, 2–12 người)**: Chia 2 đội với 30–54 nhân vật khác biệt, hỏi đáp đặc điểm loại trừ để lật đúng thẻ nhân vật bí mật của đối thủ.
 18. **Sàn Diễn Xóm Lầy (`thoitrang`, 2–12 người)**: Tự tay phối đồ 3D theo **640+ chủ đề** (16 nhóm chủ đề, thời gian mặc đồ tùy chọn `120–420s`, mặc định `240s`). Tủ đồ v4 **11 danh mục** (Cơ thể 6 dáng + chiều cao, Khuôn mặt 6 mục + 14 biểu cảm, Tóc 2-tone, Áo, Khoác, Quần/Váy, Đầm/Bộ, Giày, Mũ, Kính, Phụ kiện đa ô — tổng **167 món** / **982.324 biến thể**) hiển thị lưới icon mannequin mờ dựng trực tiếp từ engine 3D (hỗ trợ tìm kiếm, lọc *Hợp chủ đề*, màu chính/phụ, 15 họa tiết, hoàn tác, ngẫu nhiên), xem chân dung trực tiếp của cả phòng, sải bước **Catwalk** bấm **11 tư thế tạo dáng** (tự đổi biểu cảm, không xoay tròn), khán giả chấm sao nửa bước `1,0–5,0★` + cổ vũ, và **🤖 Giám khảo Máy** công bố điểm kín cùng 1 dòng nhận xét tiếng Việt trên bục vinh quang.
+19. **Nhà Bác Học (`nhabachoc`, 2–6 người)**: Hành trình một đời người trên đường rắn **90 ô** (Ở nhà → Mẫu giáo → Cấp 1 → Cấp 2 → Cấp 3 → Đại học → Đi làm → Nghỉ hưu), thuần may rủi: đổ **xúc xắc 3D** để đi, dừng ô nào thì quay **xúc xắc số phận** tra bảng `1–2 / 3–4 / 5–6` của ô đó. **CỔNG thi chuyển cấp** bắt buộc dừng (bỏ học đi bán vé số, lưu ban hay lên lớp nhận bằng). **36 nghề** từ bán vé số, thợ hồ, lao công tới giáo viên, bác sĩ, phi công, nhà khoa học — nghề lương cao cần bằng cấp. Ai về hưu trước được thưởng, cả phòng nghỉ hưu thì ai nhiều tiền nhất thắng. Giao diện responsive tự chọn số cột theo màn hình, banner "Lượt của bạn", quân cờ nhảy vòng cung.
 
 ---
 
@@ -156,7 +158,7 @@ Script chỉ giữ từ đúng 2 chữ, đúng cấu trúc âm tiết tiếng Vi
 ## 4. Test
 
 ```bash
-cd server && npm test        # chuẩn hóa, từ điển Việt & Anh, luật 18 game, giới hạn chọc, hồ sơ, phòng, Socket.IO
+cd server && npm test        # chuẩn hóa, từ điển Việt & Anh, luật 19 game, giới hạn chọc, hồ sơ, phòng, Socket.IO
 cd server && npm run typecheck
 cd app && npx tsc --noEmit && npx expo lint
 ```
@@ -164,6 +166,7 @@ Test giao diện (`e2e/`): build bản web của app, chạy server, rồi để
 
 ## Nguồn icon, mô hình 3D và ảnh
 - **Sàn Diễn Xóm Lầy 3D (`app/src/thoitrang3d/`)**: Engine 3D toon thiết kế v4 dựng thủ tục hoàn toàn bằng Three.js (`0.170.0`) với 6 dáng người, 14 biểu cảm và 167 món đồ. Chạy `cd app && npm run build:thoitrang:icons` để dựng lại sprite atlas `app/public/thoitrang/icons.webp` + `icons.json`.
+- **Nhà Bác Học**: Icon là **Noto Emoji** của Google (https://github.com/googlefonts/noto-emoji, giấy phép **Apache 2.0**) qua gói npm `@iconify-json/noto`. Chạy `cd app && npm run build:nbh:icons` để tạo lại `app/src/nbhIcons.generated.ts` (chỉ gồm emoji game dùng, không thêm thư viện lúc chạy).
 - **Cờ tỷ phú**: Icon trên bàn cờ, bảng giữa và hiệu ứng là **Twemoji** (bản jdecked/twemoji, gói npm `@twemoji/svg`), giấy phép **CC-BY 4.0**, bản quyền (c) Twitter, Inc. và những người đóng góp: https://github.com/jdecked/twemoji. Chỉ các file SVG đang dùng được chép vào `app/assets/typhu-icons/`; chạy `node app/assets/typhu-icons/gen.mjs` để tạo lại `app/src/typhuIcons.ts` (data URI, không thêm thư viện lúc chạy). Ảnh địa danh trong bảng chi tiết ô lấy từ Wikimedia Commons / Wikipedia (xem `app/src/typhuArt.ts`). Trong game có dòng "Nguồn icon/ảnh" ở cuối bảng chi tiết mỗi ô.
 - **Kho chọc ghẹo**: Hình 3D của hơn 200 món chọc ghẹo là **Fluent Emoji** của Microsoft, giấy phép **MIT**, bản quyền (c) Microsoft Corporation: https://github.com/microsoft/fluentui-emoji. App tải từng hình lúc chạy qua jsDelivr (`https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/...`), không chép vào repo; mất mạng thì hiện emoji gốc. Danh sách món, giá và mẫu hiệu ứng nằm ở `shared/src/pokes.ts`; chạy `node e2e/poke-gallery.mjs` để chụp ảnh từng mẫu.
 

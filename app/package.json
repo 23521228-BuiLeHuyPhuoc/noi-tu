@@ -36,6 +36,7 @@
     "@iconify-json/fluent-emoji": "^1.2.7",
     "@iconify-json/fluent-emoji-flat": "^1.2.6",
     "@iconify-json/game-icons": "^1.2.4",
+    "@iconify-json/noto": "^1.2.10",
     "@types/canvas-confetti": "^1.9.0",
     "@types/react": "~19.3.0",
     "@types/three": "0.170.0",
@@ -50,7 +51,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "sync:icons": "node scripts/sync-iconify-pack.mjs",
-    "build:thoitrang:icons": "node scripts/build-thoitrang-icons.mjs"
+    "build:thoitrang:icons": "node scripts/build-thoitrang-icons.mjs",
+    "build:nbh:icons": "node scripts/build-nbh-icons.mjs"
   },
   "private": true
 }

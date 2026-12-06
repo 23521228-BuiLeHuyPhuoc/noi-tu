@@ -131,6 +131,7 @@ describe('Phase 27 & 28 — Danh mục 15 Game (Cũ → Mới) & Avatar Lầy L�
       'family_feud',
       'who_is_it',
       'thoitrang',
+      'nhabachoc',
     ]);
     expect('tinh_mat' in GAME_INFO).toBe(false);
     expect('den_do' in GAME_INFO).toBe(false);

@@ -35,6 +35,7 @@ import { WhoIsItGame } from './games/whoisit';
 import type { CroakTickPayload } from '../../shared/src/croaksquad';
 import type { BoomTickPayload } from '../../shared/src/boom';
 import { ThoiTrangGame } from './games/thoitrang';
+import { NhaBacHocGame } from './games/nhabachoc';
 import {
   THOI_TRANG_DRESS_OPTIONS,
   THOI_TRANG_THEME_GROUP_IDS,
@@ -109,6 +110,7 @@ const BOT_THINK_MS: Record<GameType, [number, number]> = {
   loto: [350, 800], caro: [500, 1100], croaksquad: [999999, 999999],
   ca_sau: [450, 950], boom_online: [999999, 999999], uno_mercy: [620, 1250],
   family_feud: [2800, 4800], who_is_it: [3000, 5200], thoitrang: [900, 1800],
+  nhabachoc: [900, 1900],
 };
 
 export function cleanName(raw: unknown): string | null {
@@ -906,6 +908,8 @@ export class Room {
         return new WhoIsItGame(ctx);
       case 'thoitrang':
         return new ThoiTrangGame(ctx);
+      case 'nhabachoc':
+        return new NhaBacHocGame(ctx);
       default:
         return new WordChainGame(ctx, 'vi');
     }

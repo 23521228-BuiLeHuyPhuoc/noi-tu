@@ -16,6 +16,7 @@ import type { FamilyFeudAction, FamilyFeudView } from './familyfeud-types';
 import type { WhoIsItAction, WhoIsItDifficulty, WhoIsItView } from './whoisit';
 import type { ThoiTrangAction, ThoiTrangDressSec, ThoiTrangPosePayload, ThoiTrangThemeGroupSetting, ThoiTrangView } from './thoitrang';
 import type { WordChainDifficulty, WordChainRule } from './pos';
+import type { NbhAction, NbhView } from './nhabachoc';
 import type { CheckinStatus, CosmeticSlot, Equipped, GiftId, PlayerCosmetics, ShopAck, ShopInfo } from './shop';
 /** Kiểu dữ liệu và tên sự kiện dùng chung giữa app và server. */
 
@@ -42,7 +43,8 @@ export type GameType =
   | 'uno_mercy'
   | 'family_feud'
   | 'who_is_it'
-  | 'thoitrang';
+  | 'thoitrang'
+  | 'nhabachoc';
 export type Phase = 'lobby' | 'playing' | 'finished';
 
 export const GAME_INFO: Record<GameType, { name: string; min: number; max: number }> = {
@@ -64,6 +66,7 @@ export const GAME_INFO: Record<GameType, { name: string; min: number; max: numbe
   family_feud: { name: 'Khảo sát Xóm Lầy', min: 2, max: 12 },
   who_is_it: { name: 'Đoán Ai Đây?', min: 2, max: 12 },
   thoitrang: { name: 'Sàn diễn Xóm Lầy', min: 2, max: 12 },
+  nhabachoc: { name: 'Nhà Bác Học', min: 2, max: 6 },
 };
 
 export interface RoomSettings {
@@ -390,7 +393,8 @@ export type GameView =
   | CroakSquadView
   | FamilyFeudView
   | WhoIsItView
-  | ThoiTrangView;
+  | ThoiTrangView
+  | NbhView;
 
 // ================= Nối từ =================
 
@@ -629,6 +633,7 @@ export type GameAction =
   | FamilyFeudAction
   | WhoIsItAction
   | ThoiTrangAction
+  | NbhAction
   | { type: 'end' };
 
 export type ActionError =

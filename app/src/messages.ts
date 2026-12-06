@@ -111,6 +111,7 @@ export const GAME_META: Record<GameType, { emoji: string; tagline: string; playe
   family_feud: { emoji: '🎤', tagline: 'Khảo sát 260+ câu siêu lầy lội & 18+ nhẹ: đấu đội Đỏ vs Xanh đoán sát nghĩa!', players: '2–12 người' },
   who_is_it: { emoji: '🕵️‍♀️', tagline: 'Who Is It HopKids chia 2 đội (chọn đội sớm): 30–54 nhân vật càng đông càng căng, hỏi đặc điểm tìm thẻ mật!', players: '2–12 người' },
   thoitrang: { emoji: '👗', tagline: 'Phối đồ 3D theo 640+ chủ đề lầy lội, sải bước catwalk & chấm sao cùng Giám khảo Máy!', players: '2–12 người' },
+  nhabachoc: { emoji: '🧑‍🔬', tagline: 'Đường đời 90 ô thuần may rủi: đi học, thi qua cổng, đi làm, đổi nghề rồi nghỉ hưu — ai nhiều tiền nhất là Nhà Bác Học!', players: '2–6 người' },
 };
 
 export const RULES: Record<GameType, string[]> = {
@@ -206,6 +207,12 @@ export const RULES: Record<GameType, string[]> = {
     'Bốc ngẫu nhiên 1 trong 640+ chủ đề: xem tên, mô tả & bảng màu trong 6 giây.',
     'Tự phối đồ từ kho 3.000+ trang phục Nam/Nữ/Thế giới & Xóm Lầy (hàng chục triệu biến thể màu & 32 họa tiết) — không có bộ lọc gợi ý chủ đề!',
     'Sàn diễn catwalk có đồng hồ đếm ngược: người sải bước tung 11 dáng chụp hình, khán giả chấm 1,0–5,0★ (bước 0,5★) & cổ vũ; Giám khảo Máy góp đúng 1 phiếu mở vào cuối ván!',
+  ],
+  nhabachoc: [
+    'Mỗi người một đời trên con đường uốn khúc 90 ô: Chào đời → Ở nhà → Mẫu giáo → Cấp 1 → Cấp 2 → Cấp 3 → Đại học → Đi làm → Nghỉ hưu. Không còn câu hỏi, hoàn toàn nhờ may rủi!',
+    'Mỗi lượt lĩnh lương nghề đang làm, đổ xúc xắc đi, rồi quay xúc xắc số phận ở ô vừa dừng: mỗi mặt là một kết quả (nhận/mất tiền, lên lớp, bỏ học, đổi nghề, mất lượt, tiến hay lùi...). Chạm vào ô bất kỳ để xem bảng kết quả.',
+    'Ô CỔNG (thi chuyển cấp) bắt buộc dừng lại: quay trúng mặt đậu mới được đi tiếp, trượt thì lượt sau phải thi lại. Có bằng cấp mới làm được nghề lương cao.',
+    'Ô Lĩnh lương nhận gấp đôi lương. Ai tới ô 🏆 Nghỉ hưu được thưởng và hưởng lương hưu; từ đó mỗi người còn lại chỉ có thêm vài lượt. Nhiều 💰 nhất khi cả phòng nghỉ hưu thì thắng.',
   ],
 };
 
