@@ -5,6 +5,7 @@ import { PLAYER_COLORS, type RoomState, type TyPhuView } from '../../../shared/s
 import {
   TYPHU_BOARD, TYPHU_GROUPS, TYPHU_JAIL, TYPHU_JAIL_FINE, TYPHU_JAIL_MAX, TYPHU_STATION_MAX,
   TYPHU_STATION_UPGRADE, isTyPhuProperty, stationRent, maxLevelOf, upgradeCostOf, sellValueOf, courtStake, TYPHU_COURT_RATE,
+  TYPHU_SELL_RATE, resaleOf,
   TYPHU_HOUSE_MULT, TYPHU_MAX_HOUSES, groupCells, rentOf, liquidValueOf, suggestSales,
   TYPHU_BANK_MIN, TYPHU_BANK_PCT, assetValueOf, bankInterest, baseRentAt, casinoBets, rentMultOf, startBonus, taxDue, tollDue,
   visitFee, typhuCardReadMs, jailFine, jailTicketPrice, TYPHU_JAIL_RATE, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf,
@@ -869,7 +870,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
                 <T style={styles.detailGroup}>{TYPHU_GROUPS[d.group].name}</T>
               </View>
               <T style={{ fontVariant: ['tabular-nums'] }}>
-                Giá đất: <T style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(d.price)}$</T>, xây mỗi nhà {fmt(TYPHU_GROUPS[d.group].house)}$. Bán lại: đất và từng nhà đều được nửa giá.
+                Giá đất: <T style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(d.price)}$</T>, xây mỗi nhà {fmt(TYPHU_GROUPS[d.group].house)}$. Bán lại: đất và từng nhà đều được {Math.round(TYPHU_SELL_RATE * 100)}% giá mua.
               </T>
               <T>
                 Chủ: <T style={{ fontWeight: '600' }}>{g.owners[detail] ? nameOf(g.owners[detail]) : 'chưa có'}</T>
@@ -916,7 +917,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
             </View>
           ) : d.kind === 'station' ? (
             <View style={{ gap: 10 }}>
-              <T style={{ fontVariant: ['tabular-nums'] }}>Giá mua: {fmt(d.price)}$ (bán lại nửa giá)</T>
+              <T style={{ fontVariant: ['tabular-nums'] }}>Giá mua: {fmt(d.price)}$ (bán lại được {fmt(resaleOf(d.price))}$)</T>
               <T>Chủ: {g.owners[detail] ? nameOf(g.owners[detail]) : 'Chưa có'}</T>
               <T>
                 {`Tiền thuê = 50$ × số ga cùng chủ: 1 ga 50$, 2 ga 100$, 3 ga 150$, đủ 4 ga 200$ (gấp 4). Ga không xây nhà, chỉ nâng sao: dừng ở ga của mình được nâng 1 sao (${fmt(TYPHU_STATION_UPGRADE)}$, tối đa ${TYPHU_STATION_MAX} sao), mỗi sao nhân đôi tiền thuê ga đó.`}
@@ -1045,7 +1046,7 @@ const RULES = [
   'Lễ hội: chọn 1 đất của mình mở lễ hội, ai vào đó trả tiền thuê x2 tới khi có lễ hội mới. Bán / mất ô đó thì lễ hội tàn.',
   'Sân bay: máy bay đưa bạn tới một ô ngẫu nhiên. Bay thì không tính qua Xuất phát.',
   `Vào tù: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% tổng tài sản, ít nhất ${TYPHU_JAIL_FINE}$ (hoặc dùng vé ra tù, mua bằng nửa số đó) mới được đổ. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt; hết lượt bắt buộc trả, thiếu tiền thì tự chọn bán tài sản. Đang ở tù thì đất của mình không thu được tiền thuê.`,
-  'Thiếu tiền: bảng bán hiện từng lô một (ô đó được chiếu sáng trên bàn). Chọn bán 1 nhà, 2 nhà… hoặc bán cả lô (đất + nhà); "Bỏ qua" để xem lô tiếp theo. Mọi thứ bán được nửa giá mua. Chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá 60 giây thì hệ thống bán giúp.',
+  `Thiếu tiền: bảng bán hiện từng lô một (ô đó được chiếu sáng trên bàn). Chọn bán 1 nhà, 2 nhà… hoặc bán cả lô (đất + nhà); "Bỏ qua" để xem lô tiếp theo. Mọi thứ bán được ${Math.round(TYPHU_SELL_RATE * 100)}% giá mua. Chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá 60 giây thì hệ thống bán giúp.`,
   'Không có thắng nhanh: chỉ người cuối cùng còn trụ lại mới thắng.',
   'Nút x1/x2/x3 chỉnh tốc độ cho cả bàn. Chủ phòng có thể Tổng kết sớm: xếp theo tổng tài sản.',
 ];
@@ -1098,7 +1099,7 @@ function SellOpt(p: { testID: string; label: string; sub?: string; amount: numbe
 
 /**
  * Bảng bán tài sản kiểu "từng lô một": bàn cờ chiếu sáng đúng ô đang hỏi, bảng nhỏ nằm giữa bàn (không che ô đó)
- * hỏi bán gì ở lô này: bán 1 nhà, 2 nhà, … hết nhà (giữ đất), hoặc bán cả lô (đất + nhà). Mọi thứ nửa giá mua.
+ * hỏi bán gì ở lô này: bán 1 nhà, 2 nhà, … hết nhà (giữ đất), hoặc bán cả lô (đất + nhà). Mọi thứ được 80% giá mua.
  */
 function SellPicker(p: {
   g: TyPhuView;

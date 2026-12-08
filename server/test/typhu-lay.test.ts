@@ -9,6 +9,7 @@ import type { GameAction, TyPhuView } from '../../shared/src/types';
 import {
   TYPHU_BOARD, TYPHU_JAIL, TYPHU_MAX_HOUSES, assetValueOf, baseRentAt, maxLevelOf, pctOf, rentMultOf, rentOf, startBonus,
   typhuCardReadMs, visitFee, TYPHU_TEMPLATE, typhuBoardOf, typhuLayout, withTyPhuBoard, TYPHU_GROUPS, groupCells, upgradeCostOf, courtStake,
+  resaleOf, sellValueOf, TYPHU_SELL_RATE,
 } from '../../shared/src/typhu';
 import { smallDict } from './helpers';
 
@@ -655,7 +656,7 @@ describe('Tòa án', () => {
     expect(m.v().cash.p0).toBe(1500 + stake);
     expect(m.v().houses[39]).toBe(1); // bán 1 nhà là đủ
     expect(m.v().owners[39]).toBe('p1');
-    expect(m.v().cash.p1).toBe(250 + upgradeCostOf(39) / 2 - stake);
+    expect(m.v().cash.p1).toBe(250 + resaleOf(upgradeCostOf(39)) - stake);
     expect(m.v().card?.text).toContain('kê biên');
   });
 
@@ -763,5 +764,25 @@ describe('Cổng dịch chuyển', () => {
     const inner = m.g as unknown as { pickFlight(): number; airportDest: number };
     for (let k = 0; k < 300; k++) { const d = inner.pickFlight(); dests.add(d); inner.airportDest = d; }
     for (const d of dests) expect(['court', 'portal']).not.toContain(TYPHU_BOARD[d].kind);
+  });
+});
+
+describe('Bán lại được 80% giá mua', () => {
+  it('đất, nhà và sao ga đều bán lại cho ngân hàng được 80% giá mua', () => {
+    expect(TYPHU_SELL_RATE).toBe(0.8);
+    const m = make();
+    const sg = 39; // Sài Gòn: đất 400, mỗi nhà 150
+    m.own([sg], 'p0', 3);
+    expect(upgradeCostOf(sg)).toBe(150);
+    expect(resaleOf(150)).toBe(120);
+    expect(sellValueOf(sg, 3, { levels: 1 })).toBe(120);
+    expect(sellValueOf(sg, 3, { land: true })).toBe(320 + 3 * 120);
+    expect(m.g.action('p0', { type: 'sell', cell: sg, levels: 1 }).ok).toBe(true);
+    expect(m.v().cash.p0).toBe(1500 + 120);
+    expect(m.g.action('p0', { type: 'sell', cell: sg, land: true }).ok).toBe(true); // đất 320 + 2 nhà 240
+    expect(m.v().cash.p0).toBe(1620 + 320 + 240);
+    m.own([5], 'p0', 2); // ga 200, mỗi sao 100
+    expect(m.g.action('p0', { type: 'sell', cell: 5, land: true }).ok).toBe(true);
+    expect(m.v().cash.p0).toBe(2180 + 160 + 2 * 80);
   });
 });

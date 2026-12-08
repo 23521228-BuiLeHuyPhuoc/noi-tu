@@ -350,22 +350,30 @@ export function upgradeCostOf(cell: number): number {
   return c?.kind === 'land' ? c.house ?? TYPHU_GROUPS[c.group].house : c?.kind === 'station' ? TYPHU_STATION_UPGRADE : 0;
 }
 
-/** số tiền ngân hàng trả khi bán 1 lần ở ô này: còn cấp nhà/sao thì bán bớt 1 cấp, hết thì bán đất (đều nửa giá) */
+/** bán lại cho ngân hàng (đất, nhà, sao ga) được chừng này phần giá mua */
+export const TYPHU_SELL_RATE = 0.8;
+
+/** tiền ngân hàng trả khi bán lại 1 thứ mua giá `cost` (80% giá mua) */
+export function resaleOf(cost: number): number {
+  return Math.round(cost * TYPHU_SELL_RATE);
+}
+
+/** số tiền ngân hàng trả khi bán 1 lần ở ô này: còn cấp nhà/sao thì bán bớt 1 cấp, hết thì bán đất (đều 80% giá mua) */
 export function sellRefundOf(cell: number, level: number): number {
   const c = TYPHU_BOARD[cell];
   if (!c || !isTyPhuProperty(c)) return 0;
-  return level > 0 ? upgradeCostOf(cell) / 2 : c.price / 2;
+  return resaleOf(level > 0 ? upgradeCostOf(cell) : c.price);
 }
 
 /**
- * Tiền thu về khi bán ở ô `cell` đang có `level` cấp nhà/sao (mọi thứ đều nửa giá mua, tính riêng từng thứ):
+ * Tiền thu về khi bán ở ô `cell` đang có `level` cấp nhà/sao (mọi thứ đều 80% giá mua, tính riêng từng thứ):
  * `levels` = bán bớt chừng này cấp nhà/sao (giữ đất); `land` = bán cả lô (đất + toàn bộ nhà/sao trên đó).
  */
 export function sellValueOf(cell: number, level: number, opt: { levels?: number; land?: boolean }): number {
   const c = TYPHU_BOARD[cell];
   if (!c || !isTyPhuProperty(c)) return 0;
-  const per = upgradeCostOf(cell) / 2;
-  if (opt.land) return c.price / 2 + level * per;
+  const per = resaleOf(upgradeCostOf(cell));
+  if (opt.land) return resaleOf(c.price) + level * per;
   return Math.max(0, Math.min(level, opt.levels ?? 0)) * per;
 }
 
@@ -378,7 +386,7 @@ export interface TyPhuSaleItem {
   suggested: boolean;
 }
 
-/** Tổng số tiền thu được nếu người chơi bán hết nhà và đất cho ngân hàng (nửa giá), có thể trừ ra 1 ô đang xét nâng cấp. */
+/** Tổng số tiền thu được nếu người chơi bán hết nhà và đất cho ngân hàng (80% giá mua), có thể trừ ra 1 ô đang xét nâng cấp. */
 export function liquidValueOf(
   playerId: string,
   owners: Record<number, string>,
@@ -391,7 +399,7 @@ export function liquidValueOf(
     if (owner !== playerId || i === excludeCell) continue;
     const c = TYPHU_BOARD[i];
     if (!c || !isTyPhuProperty(c)) continue;
-    v += c.price / 2 + ((houses[i] ?? 0) * upgradeCostOf(i)) / 2;
+    v += resaleOf(c.price) + (houses[i] ?? 0) * resaleOf(upgradeCostOf(i));
   }
   return v;
 }
@@ -416,14 +424,14 @@ export function suggestSales(
   for (const i of sorted) {
     while (simCash < needTotal && (simHouses[i] ?? 0) > 0) {
       simHouses[i]--;
-      simCash += upgradeCostOf(i) / 2;
+      simCash += resaleOf(upgradeCostOf(i));
       suggestedCells.add(i);
     }
   }
   for (const i of sorted) {
     if (simCash >= needTotal) break;
     if ((simHouses[i] ?? 0) > 0) continue;
-    simCash += byValue(i) / 2;
+    simCash += resaleOf(byValue(i));
     suggestedCells.add(i);
   }
 
@@ -435,7 +443,7 @@ export function suggestSales(
         cell: i,
         kind: 'house',
         name: c.name,
-        refund: upgradeCostOf(i) / 2,
+        refund: resaleOf(upgradeCostOf(i)),
         houses: h,
         suggested: suggestedCells.has(i),
       };
@@ -444,7 +452,7 @@ export function suggestSales(
       cell: i,
       kind: 'property',
       name: c.name,
-      refund: c.price / 2,
+      refund: resaleOf(c.price),
       houses: 0,
       suggested: suggestedCells.has(i),
     };

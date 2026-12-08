@@ -18,14 +18,14 @@
  *   Bị đơn thua mà thiếu tiền mặt thì tòa kê biên: bán bớt nhà đất của họ (rẻ trước) cho đủ.
  * - Cổng dịch chuyển: chọn 1 ô bất kỳ (trừ Ngân hàng) để bay tới ngay rồi xử lý ô đó; không tính qua Xuất phát.
  * - Ở tù: phải trả 200$ (hoặc dùng vé) mới được đổ; được ở lại tối đa 3 lượt, tới lượt thứ 4 bắt buộc trả.
- * - Thiếu tiền trả: người chơi tự chọn bán từng cấp nhà / cả lô đất (nửa giá) tới khi đủ;
+ * - Thiếu tiền trả: người chơi tự chọn bán từng cấp nhà / cả lô đất (được 80% giá mua) tới khi đủ;
  *   chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá lâu thì hệ thống bán giúp.
  * - Chỉ người cuối cùng còn trụ lại mới thắng; chủ phòng có thể tổng kết sớm (xếp theo tổng tài sản).
  */
 import {
   TYPHU_AIRPORT, TYPHU_BOARD, TYPHU_JAIL, TYPHU_JAIL_MAX, TYPHU_MAX_HOUSES, TYPHU_SIZE,
   TYPHU_START_CASH, TYPHU_TURN_SECONDS, groupCells, rentOf, isTyPhuProperty, stationRent, courtStake, portalCells,
-  liquidValueOf, maxLevelOf, upgradeCostOf, sellValueOf, TYPHU_MOVE_STEP_MS, TYPHU_ROLL_MIN_MS, type TyPhuMovement,
+  liquidValueOf, maxLevelOf, upgradeCostOf, sellValueOf, resaleOf, TYPHU_MOVE_STEP_MS, TYPHU_ROLL_MIN_MS, type TyPhuMovement,
   TYPHU_BANK_PCT, TYPHU_CASINO_MIN, typhuCardReadMs, jailFine, jailTicketPrice,
   TYPHU_TEMPLATE, typhuBoardOf, typhuLayout, withTyPhuBoard, type TyPhuCell, assetValueOf, bankInterest, baseRentAt, casinoBets, pctOf, rentMultOf, startBonus, taiXiuOf, taxDue, tollDue, visitFee,
 } from '../../../shared/src/typhu';
@@ -639,7 +639,7 @@ export class TyPhuGame implements GameEngine {
   }
 
   /**
-   * Người chơi tự bán (mọi thứ nửa giá mua, đất và nhà tính riêng):
+   * Người chơi tự bán (mọi thứ được 80% giá mua, đất và nhà tính riêng):
    * `levels` = bán bớt chừng này cấp nhà / sao ga (giữ đất); `land` = bán cả lô (đất + mọi nhà/sao trên đó);
    * không truyền gì = bán 1 lần (1 cấp nếu có, hết nhà thì bán đất).
    */
@@ -673,7 +673,7 @@ export class TyPhuGame implements GameEngine {
     return { ok: true };
   }
 
-  /** Bán bớt `n` cấp nhà / sao ở ô `cell` (giữ đất), mỗi cấp nửa giá xây. */
+  /** Bán bớt `n` cấp nhà / sao ở ô `cell` (giữ đất), mỗi cấp được 80% giá xây. */
   private sellLevels(p: TPlayer, cell: number, n: number): void {
     const c = TYPHU_BOARD[cell];
     const lv = this.houses[cell] ?? 0;
@@ -685,7 +685,7 @@ export class TyPhuGame implements GameEngine {
     this.addLog('info', c.kind === 'station' ? `${p.name} bán ${k} sao ở ${c.name}` : `${p.name} bán ${k === lv ? 'hết' : k} nhà ở ${c.name}`);
   }
 
-  /** Bán cả lô: đất + mọi nhà/sao trên đó (từng thứ nửa giá mua). */
+  /** Bán cả lô: đất + mọi nhà/sao trên đó (từng thứ 80% giá mua). */
   private sellLot(p: TPlayer, cell: number): void {
     const c = TYPHU_BOARD[cell];
     if (!isTyPhuProperty(c)) return;
@@ -705,13 +705,13 @@ export class TyPhuGame implements GameEngine {
     if (lv > 0) {
       if (lv > 1) this.houses[cell] = lv - 1;
       else delete this.houses[cell];
-      p.cash += upgradeCostOf(cell) / 2;
+      p.cash += resaleOf(upgradeCostOf(cell));
       this.addLog('info', c.kind === 'station' ? `${p.name} bán bớt 1 sao ở ${c.name}` : `${p.name} bán bớt nhà ở ${c.name}`);
     } else {
       delete this.owners[cell];
       delete this.houses[cell];
       this.releaseFestival(cell);
-      p.cash += c.price / 2;
+      p.cash += resaleOf(c.price);
       this.addLog('info', `${p.name} bán ${c.name} cho ngân hàng`);
     }
   }
@@ -1679,7 +1679,7 @@ export class TyPhuGame implements GameEngine {
     return Object.values(this.owners).some((o) => o === p.id);
   }
 
-  /** Số tiền thu được nếu bán hết nhà và đất cho ngân hàng (nửa giá) */
+  /** Số tiền thu được nếu bán hết nhà và đất cho ngân hàng (80% giá mua) */
   private liquidValue(p: TPlayer, excludeCell?: number): number {
     return liquidValueOf(p.id, this.owners, this.houses, excludeCell);
   }

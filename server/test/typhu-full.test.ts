@@ -118,7 +118,7 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     const { g, v, pl, own, settle, push } = make(2);
     const nau = groupCells('nau');
     own(nau, 'p0', 2);
-    pl(0).cash = 80;
+    pl(0).cash = 60;
     pl(0).pos = 34;
     push(1, 3); // tới ô 38 Trạm BOT: đứng chắn trạm phạt 150
     g.action('p0', { type: 'roll' }); settle();
@@ -126,11 +126,11 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     expect(nau.reduce((s, i) => s + (v().houses[i] ?? 0), 0)).toBe(4);
     g.action('p0', { type: 'sell', cell: nau[1] });
     g.action('p0', { type: 'sell', cell: nau[1] });
-    expect(v().step).toBe('debt'); // 80 + 25 + 25 = 130: chưa đủ thì vẫn chờ bán tiếp
-    expect(v().cash.p0).toBe(130);
-    g.action('p0', { type: 'sell', cell: nau[0] }); // 155: đủ thì tự trả
+    expect(v().step).toBe('debt'); // 60 + 40 + 40 = 140 (nhà 50 bán được 40): chưa đủ thì vẫn chờ bán tiếp
+    expect(v().cash.p0).toBe(140);
+    g.action('p0', { type: 'sell', cell: nau[0] }); // 180: đủ thì tự trả
     expect(v().step).toBe('wait');
-    expect(v().cash.p0).toBe(5);
+    expect(v().cash.p0).toBe(30);
     expect(nau.map((i) => v().owners[i])).toEqual(['p0', 'p0']);
   });
 
@@ -187,8 +187,8 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     expect(v().debt?.to).toBe('p1');
     g.action('p0', { type: 'sell', cell: 1 });
     expect(pl(0).bankrupt).toBe(true);
-    // 50 - 30 phí đi ngang Trạm BOT + 30 bán Cà Mau: chủ nợ nhận hết 50
-    expect(v().cash.p1).toBe(1500 + 50);
+    // 50 - 30 phí đi ngang Trạm BOT + 48 bán Cà Mau (80% của 60): chủ nợ nhận hết 68
+    expect(v().cash.p1).toBe(1500 + 68);
     expect(v().owners[1]).toBeUndefined();
   });
 
