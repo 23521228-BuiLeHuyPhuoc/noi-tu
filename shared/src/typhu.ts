@@ -11,28 +11,34 @@ export type TyPhuCell =
   /** ô Rủi ro: chỉ rút thẻ xấu (ô Cơ hội chỉ rút thẻ tốt) */
   | { kind: 'community'; name: string }
   | { kind: 'station'; name: string; price: number }
-  | { kind: 'utility'; name: string; price: number }
+  /** Tòa án: chọn 1 đối thủ để kiện, mỗi bên tung 2 xúc xắc, bên thua bồi thường bên kia 30% tổng tài sản của mình (hòa thì thôi) */
+  | { kind: 'court'; name: string }
+  /** Cổng dịch chuyển: chọn 1 ô bất kỳ (trừ Ngân hàng) để bay tới ngay, không tính qua Xuất phát; không thích thì đứng yên */
+  | { kind: 'portal'; name: string }
   /** thuế: nộp `amount`$; có `rate` thì là thuế lũy tiến = `rate` × tổng tài sản (tiền + đất + nhà), `amount` là mức tối thiểu */
-  | { kind: 'tax'; name: string; amount: number; rate?: number }
+  /** amount: mức tối thiểu; rate: thuế suất phần tài sản tới `bracket`, topRate: phần vượt `bracket` (lũy tiến) */
+  | { kind: 'tax'; name: string; amount: number; rate?: number; topRate?: number; bracket?: number }
   /** Sòng bạc: đặt cược Tài / Xỉu, tung 3 xúc xắc (ra bộ ba thì nhà cái ăn hết) */
   | { kind: 'casino'; name: string }
-  /** Lễ hội: chọn 1 đất / ga / công ty của mình mở lễ hội, tiền thuê ở đó x2 tới khi có lễ hội mới */
+  /** Lễ hội: chọn 1 đất / ga của mình mở lễ hội, tiền thuê ở đó x2 tới khi có lễ hội mới */
   | { kind: 'festival'; name: string }
   /** Ngân hàng: nhận lãi theo số tiền mặt đang có */
   | { kind: 'bank'; name: string }
   /** Trạm BOT: đi ngang qua mất `pass`$, dừng ngay trạm mất `amount`$ */
-  | { kind: 'toll'; name: string; pass: number; amount: number }
-  | { kind: 'land'; name: string; group: TyPhuGroup; price: number; rent: number };
+  /** pass / amount: phí tối thiểu khi đi ngang / dừng ngay trạm; passRate / rate: phần trăm tổng tài sản */
+  | { kind: 'toll'; name: string; pass: number; amount: number; passRate: number; rate: number }
+  /** house: giá 1 nhà ở đất này (bàn xáo: đi theo đất, không theo màu ô); không có thì lấy theo màu */
+  | { kind: 'land'; name: string; group: TyPhuGroup; price: number; rent: number; house?: number };
 
 export const TYPHU_GROUPS: Record<TyPhuGroup, { color: string; house: number; name: string }> = {
-  nau: { color: '#9C6644', house: 50, name: 'Miền Tây' },
-  troi: { color: '#74C0FC', house: 50, name: 'Biển xanh' },
-  hong: { color: '#F783AC', house: 100, name: 'Miền Trung' },
-  cam: { color: '#FF922B', house: 100, name: 'Di sản' },
-  do: { color: '#E03131', house: 150, name: 'Miền Bắc' },
-  vang: { color: '#FCC419', house: 150, name: 'Cao nguyên' },
-  luc: { color: '#2F9E44', house: 200, name: 'Đô thị' },
-  lam: { color: '#364FC7', house: 150, name: 'Thành phố lớn' },
+  nau: { color: '#9C6644', house: 50, name: 'Bộ màu nâu' },
+  troi: { color: '#74C0FC', house: 50, name: 'Bộ xanh trời' },
+  hong: { color: '#F783AC', house: 100, name: 'Bộ màu hồng' },
+  cam: { color: '#FF922B', house: 100, name: 'Bộ màu cam' },
+  do: { color: '#E03131', house: 150, name: 'Bộ màu đỏ' },
+  vang: { color: '#FCC419', house: 150, name: 'Bộ màu vàng' },
+  luc: { color: '#2F9E44', house: 200, name: 'Bộ xanh lá' },
+  lam: { color: '#364FC7', house: 150, name: 'Bộ xanh lam' },
 };
 
 const land = (name: string, group: TyPhuGroup, price: number): TyPhuCell => ({
@@ -40,13 +46,17 @@ const land = (name: string, group: TyPhuGroup, price: number): TyPhuCell => ({
   kind: 'land', name, group, price, rent: Math.round((price * 3) / 4),
 });
 
-/** 40 ô theo chiều kim đồng hồ, bắt đầu từ góc dưới-phải (4 góc + 9 ô mỗi cạnh), thứ tự như bàn cờ in cổ điển. */
-export const TYPHU_BOARD: TyPhuCell[] = [
+/**
+ * Bàn mẫu 40 ô theo chiều kim đồng hồ, bắt đầu từ góc dưới-phải (4 góc + 9 ô mỗi cạnh).
+ * Mỗi ván, 22 ô đất được xáo lại chỗ (xen kẽ rẻ / đắt, xem typhuLayout); các ô đặc biệt luôn đứng yên.
+ * Màu (bộ đất, đủ bộ thì thuê x2) gắn với VỊ TRÍ: các ô liền nhau vẫn cùng màu như bàn mẫu.
+ */
+export const TYPHU_TEMPLATE: readonly TyPhuCell[] = [
   { kind: 'start', name: 'Xuất phát' },
   land('Cà Mau', 'nau', 60),
   { kind: 'community', name: 'Rủi ro' },
   land('Bạc Liêu', 'nau', 60),
-  { kind: 'tax', name: 'Thuế lũy tiến', amount: 50, rate: 0.1 },
+  { kind: 'tax', name: 'Thuế lũy tiến', amount: 100, rate: 0.2, topRate: 0.3, bracket: 3000 },
   { kind: 'station', name: 'Ga miền Tây', price: 200 },
   land('Châu Đốc', 'troi', 100),
   { kind: 'chance', name: 'Cơ hội' },
@@ -54,7 +64,7 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   land('Vĩnh Long', 'troi', 120),
   { kind: 'jail', name: 'Nhà tù' },
   land('Quy Nhơn', 'hong', 140),
-  { kind: 'utility', name: 'Công ty điện', price: 150 },
+  { kind: 'court', name: 'Tòa án' },
   land('Nha Trang', 'hong', 140),
   land('Phan Thiết', 'hong', 160),
   { kind: 'station', name: 'Ga miền Trung', price: 200 },
@@ -70,7 +80,7 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   { kind: 'station', name: 'Ga miền Bắc', price: 200 },
   land('Đà Lạt', 'vang', 260),
   land('Buôn Ma Thuột', 'vang', 260),
-  { kind: 'utility', name: 'Công ty nước', price: 150 },
+  { kind: 'portal', name: 'Cổng dịch chuyển' },
   land('Pleiku', 'vang', 280),
   { kind: 'gotojail', name: 'Vào tù' },
   land('Biên Hòa', 'luc', 300),
@@ -80,9 +90,83 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   { kind: 'station', name: 'Ga miền Nam', price: 200 },
   { kind: 'chance', name: 'Cơ hội' },
   land('Hà Nội', 'lam', 350),
-  { kind: 'toll', name: 'Trạm BOT', pass: 30, amount: 150 },
+  { kind: 'toll', name: 'Trạm BOT', pass: 30, amount: 150, passRate: 0.02, rate: 0.2 },
   land('Sài Gòn', 'lam', 400),
 ];
+
+// ---------- bàn cờ của ván đang chơi ----------
+
+/** bàn đang dùng (mặc định là bàn mẫu); server đặt tạm theo từng ván, app đặt theo ván đang xem */
+let activeBoard: readonly TyPhuCell[] = TYPHU_TEMPLATE;
+
+/**
+ * Bàn cờ của ván đang chơi: `TYPHU_BOARD[i]` là ô ở vị trí `i`. Đọc qua bàn đang dùng (withTyPhuBoard / setTyPhuBoard),
+ * nên mọi luật (tiền thuê, bộ màu, giá nhà...) tự theo đúng cách xếp đất của ván đó.
+ */
+export const TYPHU_BOARD: readonly TyPhuCell[] = new Proxy(TYPHU_TEMPLATE as TyPhuCell[], {
+  get(_t, key) {
+    const b = activeBoard as unknown as Record<PropertyKey, unknown>;
+    const v = b[key];
+    return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(activeBoard) : v;
+  },
+});
+
+/** chạy `fn` với bàn `board` (server: mỗi ván một cách xếp, nhiều phòng chạy cùng lúc nên chỉ đặt tạm) */
+export function withTyPhuBoard<T>(board: readonly TyPhuCell[], fn: () => T): T {
+  const prev = activeBoard;
+  activeBoard = board;
+  try {
+    return fn();
+  } finally {
+    activeBoard = prev;
+  }
+}
+
+/** đặt hẳn bàn đang dùng (app: chỉ xem 1 ván một lúc) */
+export function setTyPhuBoard(board: readonly TyPhuCell[]): void {
+  activeBoard = board;
+}
+
+/**
+ * Bàn theo cách xếp `layout` (vị trí -> chỉ số ô trong bàn mẫu); không có thì là bàn mẫu.
+ * Đất mang theo tên, giá, tiền thuê và giá nhà của nó; còn màu (bộ) lấy theo vị trí đặt xuống,
+ * nên các ô liền nhau vẫn là một bộ như cũ.
+ */
+export function typhuBoardOf(layout?: readonly number[] | null): readonly TyPhuCell[] {
+  if (!layout || layout.length !== TYPHU_TEMPLATE.length) return TYPHU_TEMPLATE;
+  return layout.map((k, pos) => {
+    const c = TYPHU_TEMPLATE[k] ?? TYPHU_TEMPLATE[0];
+    const slot = TYPHU_TEMPLATE[pos];
+    if (c.kind !== 'land' || slot.kind !== 'land') return c;
+    return { ...c, group: slot.group, house: c.house ?? TYPHU_GROUPS[c.group].house };
+  });
+}
+
+/**
+ * Xếp đất cho một ván: các ô đặc biệt giữ chỗ, 22 ô đất xáo ngẫu nhiên nhưng xen kẽ một ô rẻ một ô đắt
+ * (nửa rẻ / nửa đắt theo giá), để giá không tăng dần từ Xuất phát tới cuối bàn. Trả về vị trí -> chỉ số ô mẫu.
+ */
+export function typhuLayout(rng: () => number): number[] {
+  const layout = TYPHU_TEMPLATE.map((_, i) => i);
+  const slots = layout.filter((i) => TYPHU_TEMPLATE[i].kind === 'land');
+  const byPrice = [...slots].sort((a, b) => (TYPHU_TEMPLATE[a] as { price: number }).price - (TYPHU_TEMPLATE[b] as { price: number }).price);
+  const shuffle = (xs: number[]) => {
+    for (let i = xs.length - 1; i > 0; i--) {
+      const j = Math.min(i, Math.floor(rng() * (i + 1)));
+      [xs[i], xs[j]] = [xs[j], xs[i]];
+    }
+    return xs;
+  };
+  const half = Math.floor(byPrice.length / 2);
+  const cheap = shuffle(byPrice.slice(0, half));
+  const dear = shuffle(byPrice.slice(half));
+  const cheapFirst = rng() < 0.5;
+  slots.forEach((pos, k) => {
+    const wantCheap = (k % 2 === 0) === cheapFirst;
+    layout[pos] = (wantCheap ? cheap.pop() : dear.pop()) ?? cheap.pop() ?? dear.pop()!;
+  });
+  return layout;
+}
 
 export interface TyPhuMovement {
   id: number;
@@ -102,12 +186,10 @@ export const TYPHU_MOVE_STEP_MS = 300;
 export const TYPHU_ROLL_MIN_MS = 1600;
 export const TYPHU_ROLL_MAX_MS = 2100;
 export function isTyPhuProperty(cell: TyPhuCell): cell is Extract<TyPhuCell, { price: number }> {
-  return cell.kind === 'land' || cell.kind === 'station' || cell.kind === 'utility';
+  return cell.kind === 'land' || cell.kind === 'station';
 }
 /** tiền thuê ga: 50$ × số ga cùng chủ (1 ga 50, 2 ga 100, 3 ga 150, đủ 4 ga 200 = gấp 4), mỗi sao của ga đó nhân đôi */
 export function stationRent(count: number, stars = 0): number { return count > 0 ? 50 * count * 2 ** stars : 0; }
-/** công ty điện / nước: thuê = tổng xúc xắc người dừng vừa đổ × 8 (có cả hai công ty thì × 20) */
-export function utilityRent(count: number, diceTotal: number): number { return count > 0 ? diceTotal * (count >= 2 ? 20 : 8) : 0; }
 
 export const TYPHU_SIZE = TYPHU_BOARD.length;
 export const TYPHU_JAIL = 10;
@@ -115,12 +197,13 @@ export const TYPHU_JAIL = 10;
 export const TYPHU_COLS = 11;
 export const TYPHU_ROWS = 11;
 export const TYPHU_START_CASH = 1500;
-export const TYPHU_PASS_START = 500;
-/** tiền ra tù; phải trả (hoặc dùng vé) mới được đổ xúc xắc */
+/** tiền ra tù tối thiểu; thật ra phải trả TYPHU_JAIL_RATE tổng tài sản (xem jailFine), trả (hoặc dùng vé) mới được đổ */
 export const TYPHU_JAIL_FINE = 200;
+/** tiền ra tù = chừng này phần tổng tài sản (ít nhất TYPHU_JAIL_FINE): càng giàu ra tù càng đắt */
+export const TYPHU_JAIL_RATE = 0.15;
 /** ngồi tối đa chừng này lượt, tới lượt kế tiếp bắt buộc trả tiền ra tù (thiếu thì tự chọn bán tài sản) */
 export const TYPHU_JAIL_MAX = 3;
-/** vé ra tù (thẻ Cơ hội): mua bằng nửa tiền ra tù, cất trong túi, dùng để ra tù miễn phí */
+/** vé ra tù (thẻ Cơ hội): mua bằng nửa tiền ra tù lúc mua (ít nhất chừng này), cất trong túi, dùng để ra tù miễn phí */
 export const TYPHU_JAIL_TICKET = TYPHU_JAIL_FINE / 2;
 export const TYPHU_MAX_HOUSES = 4; // 4 = khách sạn
 /** nhà ga chỉ nâng sao (không xây nhà): tối đa 3 sao, mỗi sao 100$ */
@@ -130,29 +213,99 @@ export const TYPHU_STATION_UPGRADE = 100;
 export const TYPHU_AIRPORT = 20;
 export const TYPHU_TURN_SECONDS = 20;
 export const TYPHU_SPEEDS = [1, 2, 3] as const;
-/** Sòng bạc: các mức cược Tài Xỉu (chỉ cược bằng tiền mặt đang có) */
-export const TYPHU_CASINO_BETS = [100, 300, 500] as const;
+/** Sòng bạc: 3 mức cược theo tiền mặt đang có (10%, 30%, tất tay), mỗi mức ít nhất 100$ */
+export const TYPHU_CASINO_MIN = 100;
+export const TYPHU_CASINO_PCTS = [0.1, 0.3, 1] as const;
 export type TyPhuTaiXiu = 'tai' | 'xiu';
-/** Ngân hàng: lãi 10% tiền mặt, ít nhất 50$, nhiều nhất 300$ */
-export const TYPHU_BANK_RATE = 0.1;
-export const TYPHU_BANK_MIN = 50;
-export const TYPHU_BANK_MAX = 300;
+/** Ngân hàng: lãi ngẫu nhiên 50-60% tổng tài sản (ít nhất 200$) */
+export const TYPHU_BANK_PCT = [50, 60] as const;
+export const TYPHU_BANK_MIN = 200;
+/** Thăm tù: ghé khi có người đang ngồi tù mất 20% tổng tài sản (ít nhất 100$), chia đều cho những người đang ở tù */
+export const TYPHU_VISIT_RATE = 0.2;
+export const TYPHU_VISIT_MIN = 100;
+/**
+ * Xuất phát: 500$ × (tài sản trung bình cả bàn ÷ tài sản người nhận), thấp nhất 100$, cao nhất 2.000$.
+ * Có trần cố định để tiền trong ván không phình theo cấp số nhân.
+ */
+export const TYPHU_START_BASE = 500;
+export const TYPHU_START_MIN = 100;
+export const TYPHU_START_MAX = 2000;
 /** hệ số tiền thuê theo số nhà (1..4) */
 export const TYPHU_HOUSE_MULT = [2, 4, 6, 9];
 
 /** làm tròn tới hàng chục */
 const round10 = (n: number) => Math.round(n / 10) * 10;
 
-/** tiền lãi khi dừng ở Ngân hàng với `cash` tiền mặt */
-export function bankInterest(cash: number): number {
-  return Math.min(TYPHU_BANK_MAX, Math.max(TYPHU_BANK_MIN, round10(Math.max(0, cash) * TYPHU_BANK_RATE)));
+/** phần trăm `rate` của `worth`, làm tròn hàng chục, ít nhất `min` */
+/**
+ * Thẻ (Cơ hội, Rủi ro, kết quả Tài Xỉu...) nằm trên màn hình bao lâu (ms) cho kịp đọc:
+ * thẻ ngắn ~2,5 giây, thẻ dài tới 7 giây. Chơi nhanh thì rút bớt nhưng không dưới một nửa.
+ */
+export function typhuCardReadMs(text: string, speed = 1): number {
+  const ms = Math.min(7000, Math.max(2500, 1200 + 55 * [...text].length));
+  return Math.round(ms / Math.min(2, Math.sqrt(Math.max(1, speed))));
 }
 
-/** số tiền phải nộp ở ô thuế `cell` khi tổng tài sản là `worth` (thuế cố định thì bỏ qua `worth`) */
+export function pctOf(worth: number, rate: number, min = 0): number {
+  return Math.max(min, round10(Math.max(0, worth) * rate));
+}
+
+/** tiền ra tù với tổng tài sản `worth`: 15% (ít nhất 200$) */
+export function jailFine(worth: number): number {
+  return pctOf(worth, TYPHU_JAIL_RATE, TYPHU_JAIL_FINE);
+}
+
+/** giá vé ra tù (thẻ Cơ hội): nửa tiền ra tù (ít nhất 100$) */
+export function jailTicketPrice(worth: number): number {
+  return Math.max(TYPHU_JAIL_TICKET, round10(jailFine(worth) / 2));
+}
+
+/** các mức cược Tài Xỉu với `cash` tiền mặt (bỏ trùng; không đủ tiền cược tối thiểu thì rỗng) */
+export function casinoBets(cash: number): number[] {
+  if (cash < TYPHU_CASINO_MIN) return [];
+  const out: number[] = [];
+  for (const p of TYPHU_CASINO_PCTS) {
+    const b = p >= 1 ? Math.floor(cash) : Math.min(Math.floor(cash), pctOf(cash, p, TYPHU_CASINO_MIN));
+    if (!out.includes(b)) out.push(b);
+  }
+  return out;
+}
+
+/** tiền lãi khi dừng ở Ngân hàng với tổng tài sản `worth` và lãi suất bốc được `pct` (%) */
+export function bankInterest(worth: number, pct: number): number {
+  return pctOf(worth, pct / 100, TYPHU_BANK_MIN);
+}
+
+/** tổng tiền thăm nuôi khi ghé tù với tổng tài sản `worth` */
+export function visitFee(worth: number): number {
+  return pctOf(worth, TYPHU_VISIT_RATE, TYPHU_VISIT_MIN);
+}
+
+/**
+ * tiền qua Xuất phát của người có tổng tài sản `mine`, trong bàn mà những người còn chơi (kể cả mình) có tài sản `all`:
+ * người càng nghèo so với cả bàn càng được nhiều, càng giàu càng được ít.
+ */
+export function startBonus(mine: number, all: readonly number[]): number {
+  const avg = all.reduce((s, x) => s + Math.max(0, x), 0) / Math.max(1, all.length);
+  return Math.min(TYPHU_START_MAX, Math.max(TYPHU_START_MIN, round10((TYPHU_START_BASE * avg) / Math.max(1, mine))));
+}
+
+/** số tiền phải nộp ở ô thuế `cell` khi tổng tài sản là `worth` (lũy tiến: phần vượt `bracket` chịu `topRate`) */
 export function taxDue(cell: number, worth: number): number {
   const c = TYPHU_BOARD[cell];
   if (c?.kind !== 'tax') return 0;
-  return c.rate ? Math.max(c.amount, round10(Math.max(0, worth) * c.rate)) : c.amount;
+  if (!c.rate) return c.amount;
+  const w = Math.max(0, worth);
+  const cut = c.bracket ?? Infinity;
+  const raw = Math.min(w, cut) * c.rate + Math.max(0, w - cut) * (c.topRate ?? c.rate);
+  return Math.max(c.amount, round10(raw));
+}
+
+/** phí Trạm BOT ô `cell`: đi ngang (`stop` = false) hoặc dừng ngay trạm, theo tổng tài sản `worth` */
+export function tollDue(cell: number, worth: number, stop: boolean): number {
+  const c = TYPHU_BOARD[cell];
+  if (c?.kind !== 'toll') return 0;
+  return stop ? pctOf(worth, c.rate, c.amount) : pctOf(worth, c.passRate, c.pass);
 }
 
 /** Tài (11-17), Xỉu (4-10); ba mặt giống nhau là "bão": nhà cái ăn cả hai cửa */
@@ -194,7 +347,7 @@ export function maxLevelOf(cell: number): number {
 /** giá nâng 1 cấp (1 nhà ở đất, 1 sao ở ga) */
 export function upgradeCostOf(cell: number): number {
   const c = TYPHU_BOARD[cell];
-  return c?.kind === 'land' ? TYPHU_GROUPS[c.group].house : c?.kind === 'station' ? TYPHU_STATION_UPGRADE : 0;
+  return c?.kind === 'land' ? c.house ?? TYPHU_GROUPS[c.group].house : c?.kind === 'station' ? TYPHU_STATION_UPGRADE : 0;
 }
 
 /** số tiền ngân hàng trả khi bán 1 lần ở ô này: còn cấp nhà/sao thì bán bớt 1 cấp, hết thì bán đất (đều nửa giá) */
@@ -306,4 +459,40 @@ export function typhuCellPos(i: number): [number, number] {
   if (i <= 19) return [20 - i, 0];
   if (i <= 30) return [0, i - 20];
   return [i - 30, 10];
+}
+
+// ---------- tiền thuê ----------
+
+/** hệ số nhân tiền thuê ở ô `cell`: Lễ hội người chơi mở x2, Lễ Hội Du lịch (chế độ hỗn loạn) x2; trùng ô thì x4 */
+export function rentMultOf(cell: number, opt: { hostCell?: number | null; festivalCell?: number | null }): number {
+  return (opt.hostCell === cell ? 2 : 1) * (opt.festivalCell === cell ? 2 : 1);
+}
+
+/** tiền thuê gốc (chưa nhân lễ hội) ở ô `cell` của chủ hiện tại */
+export function baseRentAt(cell: number, owners: Record<number, string>, houses: Record<number, number>): number {
+  const c = TYPHU_BOARD[cell];
+  const owner = owners[cell];
+  if (!owner || !isTyPhuProperty(c)) return 0;
+  if (c.kind === 'station') {
+    const count = Object.entries(owners).filter(([i, id]) => id === owner && TYPHU_BOARD[Number(i)]?.kind === 'station').length;
+    return stationRent(count, houses[cell] ?? 0);
+  }
+  const full = groupCells(c.group).every((i) => owners[i] === owner);
+  return rentOf(cell, houses[cell] ?? 0, full);
+}
+
+// ---------- Tòa án & Cổng dịch chuyển ----------
+
+/** Tòa án: bên thua kiện bồi thường bên thắng chừng này phần tổng tài sản CỦA MÌNH (ít nhất TYPHU_COURT_MIN) */
+export const TYPHU_COURT_RATE = 0.3;
+export const TYPHU_COURT_MIN = 100;
+
+/** tiền bồi thường khi thua kiện với tổng tài sản `worth` */
+export function courtStake(worth: number): number {
+  return pctOf(worth, TYPHU_COURT_RATE, TYPHU_COURT_MIN);
+}
+
+/** các ô Cổng dịch chuyển cho bay tới: mọi ô trừ chính cổng và Ngân hàng (lãi 50-60% thì ai cũng chọn) */
+export function portalCells(): number[] {
+  return TYPHU_BOARD.flatMap((c, i) => (c.kind === 'portal' || c.kind === 'bank' ? [] : [i]));
 }

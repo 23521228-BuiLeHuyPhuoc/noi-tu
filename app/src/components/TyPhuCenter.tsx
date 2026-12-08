@@ -1,7 +1,7 @@
 import { Image } from './Image';
 import { Platform, Pressable, StyleSheet, View, type TextStyle } from 'react-native';
 import {
-  TYPHU_BOARD, TYPHU_GROUPS, type TyPhuGroup,
+  TYPHU_BOARD, TYPHU_GROUPS, typhuCardReadMs, type TyPhuGroup,
 } from '../../../shared/src/typhu';
 import type { TyPhuLogKind, TyPhuView } from '../../../shared/src/types';
 import { doodleUri } from '../avatars';
@@ -119,6 +119,9 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
   const name = p.nameOf(id);
   const tix = g.tickets?.[id] ?? 0;
   const shields = g.shields?.[id] ?? 0;
+  const boosts = g.boosts?.[id] ?? 0;
+  const curses = g.curses?.[id] ?? 0;
+  const skips = g.skips?.[id] ?? 0;
   const icons = (id in g.jail ? 15 : 0) + (cur ? 15 : 0);
   // chỗ cho tên: trừ avatar, khoảng cách, viền; chừa 1 dòng tiền ở dưới
   const textW = rect.w - (rect.h - 4) - 14 - icons;
@@ -133,7 +136,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
     <Pressable
       testID={`wealth-card-${id}`}
       accessibilityRole="button"
-      accessibilityLabel={`${p.nameOf(id)}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}${shields ? `, ${shields} bùa hộ mệnh` : ''}`}
+      accessibilityLabel={`${p.nameOf(id)}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}${shields ? `, ${shields} bùa hộ mệnh` : ''}${boosts ? ', lần tới thu tiền thuê gấp đôi' : ''}${curses ? ', lần tới trả tiền thuê gấp đôi' : ''}${skips ? ', mất lượt kế tiếp' : ''}`}
       onPress={() => p.onPlayer(id)}
       style={[
         abs(rect), styles.wealth,
@@ -180,6 +183,9 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
               <T testID={`wealth-cash-${id}`} numberOfLines={1} style={[styles.wCash, cashStyle, { flexShrink: 0 }]}>{fmt(g.cash[id] ?? 0)}$</T>
               {tix > 0 && <T testID={`ticket-${id}`} style={styles.wCash}> 🎫{tix > 1 ? tix : ''}</T>}
               {shields > 0 && <T testID={`shield-${id}`} style={styles.wCash}> 🛡️{shields > 1 ? shields : ''}</T>}
+              {boosts > 0 && <T testID={`boost-${id}`} style={styles.wCash}> 💰{boosts > 1 ? boosts : ''}</T>}
+              {curses > 0 && <T testID={`curse-${id}`} style={styles.wCash}> 😵{curses > 1 ? curses : ''}</T>}
+              {skips > 0 && <T testID={`skip-${id}`} style={styles.wCash}> 🚗</T>}
             </>
           )}
           <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 2 }} />
@@ -255,7 +261,8 @@ function MyLands({ rect, p }: { rect: Rect; p: CenterProps }) {
 
 function CardView({ p, layout }: { p: CenterProps; layout: CenterLayout }) {
   const c = p.card!;
-  const dur = Math.round(2200 / (p.speed ?? 1));
+  // thẻ dài nằm lâu hơn cho kịp đọc
+  const dur = typhuCardReadMs(c.text, p.speed ?? 1);
   const t = p.reducedMotion ? 600 : p.now - c.at;
   if (!p.reducedMotion && (t < 0 || t >= dur)) return null;
   const flip = clamp(t / 450, 0, 1);
@@ -304,6 +311,8 @@ export function TyPhuCenter(p: CenterProps) {
   const showDebt = idle && p.myTurn && g.step === 'debt';
   const showCasino = idle && p.myTurn && g.step === 'casino';
   const showFestival = idle && p.myTurn && g.step === 'festival';
+  const showCourt = idle && p.myTurn && g.step === 'court';
+  const showPortal = idle && p.myTurn && g.step === 'portal';
   const hostCell = g.hostCell ?? null;
   const hostPill = hostCell !== null && TYPHU_BOARD[hostCell] ? (
     <View testID="typhu-host-festival" style={styles.hostPill}>
@@ -439,11 +448,12 @@ export function TyPhuCenter(p: CenterProps) {
         <View style={styles.btnRow}>
           {showRoll ? (
             <Button testID="roll-btn" small title="Đổ xúc xắc" icon="🎲" style={styles.fillBtn} onPress={() => p.onAct('roll')} />
-          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showTicket || showCasino || showFestival ? (
+          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showTicket || showCasino || showFestival || showCourt || showPortal ? (
             <T style={[styles.hint, { flex: 1 }]}>
               {showBuy ? 'Chọn mua hay bỏ qua ở bảng thông tin' : showBuyout ? 'Cơ hội Thâu Tóm 160% ở bảng giữa!' : showDebt ? 'Thiếu tiền: chọn nhà đất để bán ở bảng giữa'
                 : showJail ? 'Đang ở tù: trả tiền / dùng vé để đổ, hoặc ở lại' : showTicket ? 'Mua vé ra tù không?'
-                : showCasino ? 'Chọn cửa Tài / Xỉu ở bảng giữa' : showFestival ? 'Chọn đất của bạn để mở lễ hội' : 'Chọn nâng cấp ở bảng thông tin'}
+                : showCasino ? 'Chọn cửa Tài / Xỉu ở bảng giữa' : showFestival ? 'Chọn đất của bạn để mở lễ hội'
+                : showCourt ? 'Chọn người để kiện ở bảng giữa' : showPortal ? 'Chọn ô để dịch chuyển tới' : 'Chọn nâng cấp ở bảng thông tin'}
             </T>
           ) : (
             <T style={[styles.hint, { flex: 1 }]}>{p.dice.animating ? 'Đang đổ xúc xắc...' : p.moving ? 'Đang đi...' : cur && cur !== p.me ? `Chờ ${p.nameOf(cur)}...` : 'Chờ chút...'}</T>
@@ -471,7 +481,7 @@ export function TyPhuCenter(p: CenterProps) {
         </View>
       )}
 
-      {p.card && (p.reducedMotion ? g.card?.id === p.card.id : p.now < p.card.at + Math.round(2200 / (p.speed ?? 1))) && <CardView p={p} layout={L} />}
+      {p.card && (p.reducedMotion ? g.card?.id === p.card.id : p.now < p.card.at + typhuCardReadMs(p.card.text, p.speed ?? 1)) && <CardView p={p} layout={L} />}
     </View>
   );
 }

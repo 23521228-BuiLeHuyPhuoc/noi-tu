@@ -7,7 +7,7 @@ import { TyPhuGame, TYPHU_CARDS, TYPHU_COMMUNITY_CARDS } from '../src/games/typh
 import type { EngineContext } from '../src/games/engine';
 import type { GameAction, GameResult, TyPhuView } from '../../shared/src/types';
 import {
-  TYPHU_BOARD, TYPHU_PASS_START, bankInterest, rentOf, taiXiuOf, taxDue,
+  TYPHU_BOARD, bankInterest, casinoBets, rentOf, taiXiuOf, taxDue, tollDue,
 } from '../../shared/src/typhu';
 import { smallDict } from './helpers';
 
@@ -65,28 +65,43 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('Thuế lũy tiến', () => {
-  it('nộp 10% tổng tài sản (tiền + đất + nhà), làm tròn chục', () => {
+  it('lũy tiến: 20% tài sản tới 3.000$, 30% phần vượt (tiền + đất + nhà), làm tròn chục', () => {
     const { v, pl, own, rollFrom } = make();
     pl(0).cash = 2000;
     own([37, 39], 'p0', 2); // Hà Nội 350 + Sài Gòn 400, mỗi ô 2 nhà × 150
-    // tài sản = 2000 + 350 + 400 + 4 × 150 = 3350 -> 335 -> làm tròn 340
-    expect(taxDue(TAX, 3350)).toBe(340);
+    // tài sản = 2000 + 350 + 400 + 4 × 150 = 3350 -> 600 + 350 × 30% = 705 -> làm tròn 710
+    expect(taxDue(TAX, 3350)).toBe(710);
+    expect(taxDue(TAX, 1500)).toBe(300);
+    expect(taxDue(TAX, 10000)).toBe(2700);
     rollFrom(0);
     expect(v().pos.p0).toBe(TAX);
-    expect(v().cash.p0).toBe(2000 - 340);
-    expect(v().log.at(-1)?.text).toContain('10% tài sản: 340$');
+    expect(v().cash.p0).toBe(2000 - 710);
+    expect(v().log.at(-1)?.text).toContain('theo tài sản: 710$');
   });
 
-  it('người nghèo vẫn nộp tối thiểu 50$', () => {
+  it('người nghèo vẫn nộp tối thiểu 100$', () => {
     const { v, pl, rollFrom } = make();
     pl(0).cash = 120;
     rollFrom(0);
-    expect(v().cash.p0).toBe(70);
+    expect(v().cash.p0).toBe(20);
   });
 });
 
 describe('Trạm BOT', () => {
-  it('đi ngang qua mất 30$, dừng ngay trạm bị phạt 150$', () => {
+  it('phí theo tài sản: đi ngang 2% (ít nhất 30$), dừng ngay trạm 20% (ít nhất 150$)', () => {
+    expect(tollDue(TOLL, 1500, false)).toBe(30);
+    expect(tollDue(TOLL, 8000, false)).toBe(160);
+    expect(tollDue(TOLL, 1500, true)).toBe(300);
+    expect(tollDue(TOLL, 8000, true)).toBe(1600);
+    const { v, pl, own, rollFrom } = make();
+    own([37, 39], 'p0', 4);
+    pl(0).cash = 3000;
+    const worth = 3000 + 350 + 400 + 8 * 150;
+    rollFrom(34);
+    expect(v().cash.p0).toBe(3000 - tollDue(TOLL, worth, true));
+  });
+
+  it('đi ngang qua mất 30$, dừng ngay trạm bị phạt 300$', () => {
     const a = make();
     a.rollFrom(36, 1, 2); // 37, 38, 39: đi ngang trạm
     expect(a.v().cash.p0).toBe(1500 - 30);
@@ -94,7 +109,7 @@ describe('Trạm BOT', () => {
     const b = make();
     b.rollFrom(34);
     expect(b.v().pos.p0).toBe(TOLL);
-    expect(b.v().cash.p0).toBe(1500 - 150);
+    expect(b.v().cash.p0).toBe(1500 - 300);
   });
 
   it('đi ngang mà không đủ 30$ thì chỉ mất số tiền mặt đang có, không phải bán nhà', () => {
@@ -113,21 +128,25 @@ describe('Trạm BOT', () => {
     const goStart = TYPHU_CARDS.findIndex((c) => c.goto === 0);
     rollFrom(32, 1, 3, 0, [{ card: goStart }]);
     expect(v().pos.p0).toBe(0);
-    expect(v().cash.p0).toBe(1500 + TYPHU_PASS_START);
+    expect(v().cash.p0).toBe(1500 + 500);
   });
 });
 
 describe('Ngân hàng', () => {
-  it('nhận lãi 10% tiền mặt, ít nhất 50$, nhiều nhất 300$', () => {
-    expect(bankInterest(1500)).toBe(150);
-    expect(bankInterest(120)).toBe(50);
-    expect(bankInterest(9000)).toBe(300);
-    const { v, pl, rollFrom } = make();
-    pl(0).cash = 1234;
-    rollFrom(29);
+  it('trúng lãi ngẫu nhiên 50-60% tổng tài sản (ít nhất 200$)', () => {
+    expect(bankInterest(1500, 50)).toBe(750);
+    expect(bankInterest(9000, 60)).toBe(5400);
+    expect(bankInterest(100, 50)).toBe(200);
+    const { v, pl, own, rollFrom } = make();
+    pl(0).cash = 3000;
+    own([37, 39], 'p1', 4); // đất người khác không tính
+    own([11], 'p0', 4); // Quy Nhơn 140 + 4 × 100
+    rollFrom(29, 1, 3, 0, [4]); // rng của lãi suất: mặt 4 -> 55%
     expect(v().pos.p0).toBe(BANK);
-    expect(v().cash.p0).toBe(1234 + 120);
+    // tài sản 3000 + 540 = 3540 -> 55% = 1947 -> 1950
+    expect(v().cash.p0).toBe(3000 + 1950);
     expect(v().card).toMatchObject({ title: 'Ngân hàng', good: true });
+    expect(v().card?.text).toContain('55%');
   });
 });
 
@@ -145,12 +164,15 @@ describe('Sòng bạc Tài Xỉu', () => {
     rollFrom(13);
     expect(v().pos.p0).toBe(CASINO);
     expect(v().step).toBe('casino');
+    expect(casinoBets(1500)).toEqual([150, 450, 1500]);
+    expect(casinoBets(250)).toEqual([100, 250]);
+    expect(casinoBets(60)).toEqual([]);
     expect(g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 250 }).ok).toBe(false); // mức cược không có
-    expect(g.action('p0', { type: 'tp_taixiu', side: 'chan' as 'tai', amount: 100 }).ok).toBe(false);
-    expect(g.action('p1', { type: 'tp_taixiu', side: 'tai', amount: 100 }).ok).toBe(false); // không phải lượt
+    expect(g.action('p0', { type: 'tp_taixiu', side: 'chan' as 'tai', amount: 150 }).ok).toBe(false);
+    expect(g.action('p1', { type: 'tp_taixiu', side: 'tai', amount: 150 }).ok).toBe(false); // không phải lượt
     push(4, 5, 6); // 15 Tài
-    expect(g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 300 }).ok).toBe(true);
-    expect(v().cash.p0).toBe(1500 + 300);
+    expect(g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 450 }).ok).toBe(true);
+    expect(v().cash.p0).toBe(1500 + 450);
     expect(v().card).toMatchObject({ title: 'Tài Xỉu', good: true });
     expect(v().card?.text).toContain('= 15 TÀI');
     expect(v().step).toBe('wait');
@@ -160,14 +182,15 @@ describe('Sòng bạc Tài Xỉu', () => {
     const a = make();
     a.rollFrom(13);
     a.push(1, 2, 2); // 5 Xỉu
-    expect(a.g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 500 }).ok).toBe(true);
-    expect(a.v().cash.p0).toBe(1000);
+    expect(a.g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 1500 }).ok).toBe(true); // tất tay
+    expect(a.v().cash.p0).toBe(0);
+    expect(a.v().card?.text).toContain('tất tay');
     expect(a.v().card?.good).toBe(false);
     const b = make();
     b.rollFrom(13);
     b.push(6, 6, 6); // 18 nhưng là bão
-    expect(b.g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 100 }).ok).toBe(true);
-    expect(b.v().cash.p0).toBe(1400);
+    expect(b.g.action('p0', { type: 'tp_taixiu', side: 'tai', amount: 150 }).ok).toBe(true);
+    expect(b.v().cash.p0).toBe(1350);
     expect(b.v().card?.text).toContain('BÃO');
   });
 
@@ -175,7 +198,7 @@ describe('Sòng bạc Tài Xỉu', () => {
     const a = make();
     a.pl(0).cash = 250;
     a.rollFrom(13);
-    expect(a.g.action('p0', { type: 'tp_taixiu', side: 'xiu', amount: 300 })).toEqual({ ok: false, reason: 'no_money' });
+    expect(a.g.action('p0', { type: 'tp_taixiu', side: 'xiu', amount: 300 })).toEqual({ ok: false, reason: 'bad_action' });
     expect(a.g.action('p0', { type: 'skip' }).ok).toBe(true);
     expect(a.v().cash.p0).toBe(250);
     const b = make();
@@ -198,9 +221,11 @@ describe('Sòng bạc Tài Xỉu', () => {
     rollFrom(13, 2, 2);
     expect(v().step).toBe('casino');
     push(1, 1, 2);
-    g.action('p0', { type: 'tp_taixiu', side: 'xiu', amount: 100 });
-    expect(v().cash.p0).toBe(1600);
+    g.action('p0', { type: 'tp_taixiu', side: 'xiu', amount: 150 });
+    expect(v().cash.p0).toBe(1650);
     expect(v().currentPlayerId).toBe('p0');
+    expect(v().step).toBe('wait'); // chờ đọc thẻ kết quả rồi mới tung tiếp
+    vi.advanceTimersByTime(8000);
     expect(v().step).toBe('roll');
     expect(v().extraRoll).toBe(true);
   });
@@ -219,7 +244,7 @@ describe('Lễ hội', () => {
     expect(g.action('p0', { type: 'tp_festival', cell: 39 }).ok).toBe(true);
     expect(v().hostCell).toBe(39);
     expect(v().card).toMatchObject({ title: 'Lễ hội', good: true });
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(9000);
     expect(v().currentPlayerId).toBe('p1');
     rollFrom(35, 1, 3, 1); // p1: 36, 37, 38 (BOT -30), 39 Sài Gòn
     const rent = rentOf(39, 0, false) * 2;
@@ -237,12 +262,12 @@ describe('Lễ hội', () => {
     b.rollFrom(18);
     b.g.action('p0', { type: 'tp_festival', cell: 1 });
     expect(b.v().hostCell).toBe(1);
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(9000);
     b.own([6], 'p1');
     b.rollFrom(18, 1, 3, 1);
     expect(b.g.action('p1', { type: 'tp_festival', cell: 6 }).ok).toBe(true);
     expect(b.v().hostCell).toBe(6);
-    vi.advanceTimersByTime(3000);
+    vi.advanceTimersByTime(9000);
     // p0 bán ô đang có lễ hội: tàn
     b.internals.owners[6] = 'p0';
     (b.g as unknown as { hostCell: number }).hostCell = 6;
@@ -287,17 +312,17 @@ describe('Thẻ mới', () => {
     expect(c.v().cash.p1).toBe(1500 + rentOf(39, 4, false));
   });
 
-  it('Khách thuê trả trước: 25$ mỗi cấp, ít nhất 50$', () => {
+  it('Khách thuê trả trước: nhận 24% tổng tài sản', () => {
     const a = make();
-    a.own([1, 3], 'p0', 3);
-    a.rollFrom(3, 1, 3, 0, [{ card: card(TYPHU_CARDS, (c) => !!c.gainPerLevel) }]);
-    expect(a.v().cash.p0).toBe(1500 + 6 * 25);
+    a.own([1, 3], 'p0', 3); // 1500 + 60 + 60 + 6 × 50 = 1920 -> 24% = 460,8
+    a.rollFrom(3, 1, 3, 0, [{ card: card(TYPHU_CARDS, (c) => c.gainPct === 0.24) }]);
+    expect(a.v().cash.p0).toBe(1500 + 460);
     const b = make();
-    b.rollFrom(3, 1, 3, 0, [{ card: card(TYPHU_CARDS, (c) => !!c.gainPerLevel) }]);
-    expect(b.v().cash.p0).toBe(1550);
+    b.rollFrom(3, 1, 3, 0, [{ card: card(TYPHU_CARDS, (c) => c.gainPct === 0.24) }]);
+    expect(b.v().cash.p0).toBe(1860);
   });
 
-  it('Bão: công trình cao nhất sập 1 cấp; chưa xây gì thì mất 50$', () => {
+  it('Bão: công trình cao nhất sập 1 cấp; chưa xây gì thì mất 20% tài sản', () => {
     const a = make();
     a.own([1], 'p0', 1);
     a.own([11], 'p0', 3);
@@ -307,18 +332,18 @@ describe('Thẻ mới', () => {
     expect(a.v().cash.p0).toBe(1500);
     const b = make();
     b.rollFrom(0, 1, 1, 0, [{ card: card(TYPHU_COMMUNITY_CARDS, (c) => !!c.storm), community: true }]);
-    expect(b.v().cash.p0).toBe(1450);
+    expect(b.v().cash.p0).toBe(1500 - 300);
   });
 
-  it('Móc túi mất 10% tiền mặt; khao trà sữa mời mỗi người 30$ bằng tiền mặt đang có', () => {
+  it('Hack tài khoản mất 26% tài sản; khao du lịch chia 25% tài sản cho cả bàn bằng tiền mặt đang có', () => {
     const a = make();
-    a.pl(0).cash = 999;
-    a.rollFrom(0, 1, 1, 0, [{ card: card(TYPHU_COMMUNITY_CARDS, (c) => !!c.cashPct), community: true }]);
-    expect(a.v().cash.p0).toBe(999 - 99);
+    a.pl(0).cash = 1000;
+    a.rollFrom(0, 1, 1, 0, [{ card: card(TYPHU_COMMUNITY_CARDS, (c) => c.lossPct === 0.26), community: true }]);
+    expect(a.v().cash.p0).toBe(1000 - 260);
     const b = make(3);
     b.pl(0).cash = 40;
     b.own([1], 'p0');
-    b.rollFrom(0, 1, 1, 0, [{ card: card(TYPHU_COMMUNITY_CARDS, (c) => !!c.payEach), community: true }]);
+    b.rollFrom(0, 1, 1, 0, [{ card: card(TYPHU_COMMUNITY_CARDS, (c) => !!c.treatPct), community: true }]);
     expect(b.v().cash.p0).toBe(0);
     expect(b.v().cash.p1 + b.v().cash.p2).toBe(3000 + 40);
     expect(b.v().owners[1]).toBe('p0');
@@ -326,8 +351,8 @@ describe('Thẻ mới', () => {
   });
 
   it('thẻ Cơ hội mới đều có lợi, thẻ Rủi ro mới đều có hại', () => {
-    for (const c of TYPHU_CARDS) expect(!c.storm && !c.cashPct && !c.payEach).toBe(true);
-    for (const c of TYPHU_COMMUNITY_CARDS) expect(!c.shield && !c.gainPerLevel && (c.money ?? 0) <= 0).toBe(true);
+    for (const c of TYPHU_CARDS) expect(!c.storm && !c.lossPct && !c.treatPct).toBe(true);
+    for (const c of TYPHU_COMMUNITY_CARDS) expect(!c.shield && !c.gainPct && !c.startBonus).toBe(true);
     expect(TYPHU_CARDS).toHaveLength(TYPHU_COMMUNITY_CARDS.length);
   });
 });

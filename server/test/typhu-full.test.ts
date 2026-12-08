@@ -100,11 +100,11 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     expect(b.v().houses[3] ?? 0).toBe(0);
   });
 
-  it('thuế lũy tiến 10% tài sản nộp ngân hàng; dừng đúng Xuất phát thì không được đồng nào', () => {
+  it('thuế lũy tiến 20% tài sản nộp ngân hàng; dừng đúng Xuất phát thì không được đồng nào', () => {
     const { g, v, pl, settle, push } = make(2);
     push(1, 3); // ô 4: thuế lũy tiến 10% của 1.500$
     g.action('p0', { type: 'roll' }); settle();
-    expect(v().cash.p0).toBe(1350);
+    expect(v().cash.p0).toBe(1200);
     expect(v().cash.p1).toBe(1500);
     vi.advanceTimersByTime(3000);
     pl(1).pos = 37;

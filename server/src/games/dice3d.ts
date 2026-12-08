@@ -184,7 +184,9 @@ export function simulateThrow(input: ThrowImpulse, rng: () => number): ThrowResu
   const dir: V = [imp.x, 0, imp.z];
   const bodies: Body[] = [0, 1].map((i) => {
     // viên xúc xắc "trong tay": hướng hoàn toàn ngẫu nhiên (người chơi không nhìn thấy/chọn được)
-    const q = qNorm([rng() - 0.5, rng() - 0.5, rng() - 0.5, rng() - 0.5]);
+    // (lấy 4 số ngẫu nhiên rồi chuẩn hoá thì lệch về các góc, mặt 3-4 ra ít hơn ~0,5%; cách Shoemake đều tuyệt đối)
+    const u1 = rng(), u2 = rng() * Math.PI * 2, u3 = rng() * Math.PI * 2;
+    const q: Q = [Math.sqrt(1 - u1) * Math.sin(u2), Math.sqrt(1 - u1) * Math.cos(u2), Math.sqrt(u1) * Math.sin(u3), Math.sqrt(u1) * Math.cos(u3)];
     const spread = i === 0 ? -0.5 : 0.5;
     const side = cross([0, 1, 0], dir);
     const p: V = [

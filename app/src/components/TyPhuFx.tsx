@@ -2,7 +2,6 @@ import { Image } from './Image';
 import { StyleSheet, View } from 'react-native';
 import { C } from '../theme';
 import { T } from '../ui';
-import { TYPHU_PASS_START } from '../../../shared/src/typhu';
 import { FX_ICON } from '../typhuCellIcons';
 import type { Rect } from '../typhuLayout';
 
@@ -11,7 +10,7 @@ export type Fx =
   | { k: 'build'; id: number; at: number; cell: number; level: number }
   | { k: 'rent'; id: number; at: number; from: Rect; to: Rect; fromId: string; toId: string; amount: number }
   | { k: 'float'; id: number; at: number; at2: Rect; who: string; delta: number }
-  | { k: 'start'; id: number; at: number }
+  | { k: 'start'; id: number; at: number; amount: number }
   | { k: 'jail'; id: number; at: number; cell: number }
   | { k: 'bankrupt'; id: number; at: number; name: string };
 
@@ -145,7 +144,7 @@ export function TyPhuFxLayer({ fx, now, cells, W, H, center }: {
             return (
               <View key={key} pointerEvents="none" style={StyleSheet.absoluteFill}>
                 {coins}
-                <Stamp text={`+${TYPHU_PASS_START}$`} color="#0B8A5F" cx={m.x - 8} cy={m.y - 30 - p * 24} p={Math.min(0.7, p)} W={W} H={H} w={92} h={38} font={22} icon={FX_ICON.flag} />
+                <Stamp text={`+${f.amount.toLocaleString('vi-VN')}$`} color="#0B8A5F" cx={m.x - 8} cy={m.y - 30 - p * 24} p={Math.min(0.7, p)} W={W} H={H} w={92} h={38} font={22} icon={FX_ICON.flag} />
               </View>
             );
           }

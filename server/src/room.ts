@@ -879,7 +879,7 @@ export class Room {
       case 'baucua':
         return new BauCuaGame(ctx);
       case 'typhu':
-        return new TyPhuGame(ctx);
+        return new TyPhuGame(ctx, { shuffleBoard: true });
       case 'masoi':
         return new MaSoiGame(ctx);
       case 'giandiep':

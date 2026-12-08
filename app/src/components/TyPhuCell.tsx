@@ -1,7 +1,7 @@
 import { Image } from './Image';
 import { memo } from 'react';
 import { Platform, Pressable, StyleSheet, View, type TextStyle } from 'react-native';
-import { TYPHU_BANK_RATE, TYPHU_BOARD, TYPHU_GROUPS, TYPHU_MAX_HOUSES, TYPHU_PASS_START, isTyPhuProperty, type TyPhuCell as Cell } from '../../../shared/src/typhu';
+import { TYPHU_BANK_PCT, TYPHU_BOARD, TYPHU_COURT_RATE, TYPHU_GROUPS, TYPHU_MAX_HOUSES, isTyPhuProperty, type TyPhuCell as Cell } from '../../../shared/src/typhu';
 import { C } from '../theme';
 import { T } from '../ui';
 import { shortCellName } from '../typhuNames';
@@ -29,6 +29,17 @@ export interface TyPhuCellProps {
   boost?: number;
   /** tên điểm đến hiện tại của ô Sân Bay (chỉ truyền ở ô 20) */
   airportDestName?: string | null;
+  /**
+   * ô đã có chủ, thay cho giá mua: số tiền NGƯỜI ĐANG XEM sẽ mất khi dừng vào (vd "1,2k$", "🎲x8").
+   * null = chưa có chủ.
+   */
+  rentTxt?: string | null;
+  /** ô của chính người xem: `rentTxt` là tiền người khác vào sẽ TRẢ CHO người xem (in xanh, dấu +) */
+  rentMine?: boolean;
+  /** cách xếp đất của ván (đổi ván thì vẽ lại ô dù các thông số khác giống hệt) */
+  layoutKey?: string;
+  /** ô Xuất phát: số tiền NGƯỜI ĐANG XEM sẽ nhận khi đi qua lúc này (null = người xem không chơi) */
+  startTxt?: string | null;
 }
 
 const BOARD_BG = '#CDE6D0';
@@ -129,14 +140,16 @@ const WRAP = (Platform.OS === 'web' ? { wordBreak: 'break-word' } : {}) as TextS
 function priceOf(c: Cell): { txt: string; tone: 'minus' | 'plus' | null; say: string } {
   if (isTyPhuProperty(c)) return { txt: `${c.price}$`, tone: null, say: `giá ${c.price}$` };
   switch (c.kind) {
-    case 'start': return { txt: `+${TYPHU_PASS_START}$`, tone: 'plus', say: `đi qua được ${TYPHU_PASS_START}$` };
+    case 'start': return { txt: '', tone: 'plus', say: '' };
     case 'tax': return c.rate
-      ? { txt: `-${Math.round(c.rate * 100)}%`, tone: 'minus', say: `mất ${Math.round(c.rate * 100)}% tài sản` }
+      ? { txt: `-${Math.round(c.rate * 100)}~${Math.round((c.topRate ?? c.rate) * 100)}%`, tone: 'minus', say: `mất ${Math.round(c.rate * 100)} đến ${Math.round((c.topRate ?? c.rate) * 100)}% tài sản` }
       : { txt: `-${c.amount}$`, tone: 'minus', say: `mất ${c.amount}$` };
-    case 'toll': return { txt: `-${c.amount}$`, tone: 'minus', say: `đi qua mất ${c.pass}$, dừng mất ${c.amount}$` };
-    case 'bank': return { txt: `+${Math.round(TYPHU_BANK_RATE * 100)}%`, tone: 'plus', say: `lãi ${Math.round(TYPHU_BANK_RATE * 100)}% tiền mặt` };
+    case 'toll': return { txt: `-${Math.round(c.rate * 100)}%`, tone: 'minus', say: `đi qua mất ${Math.round(c.passRate * 100)}% tài sản, dừng mất ${Math.round(c.rate * 100)}%` };
+    case 'bank': return { txt: `+${TYPHU_BANK_PCT[0]}~${TYPHU_BANK_PCT[1]}%`, tone: 'plus', say: `lãi ${TYPHU_BANK_PCT[0]} đến ${TYPHU_BANK_PCT[1]}% tổng tài sản` };
     case 'festival': return { txt: 'x2', tone: 'plus', say: 'mở lễ hội, tiền thuê x2' };
     case 'casino': return { txt: '', tone: null, say: 'cược Tài Xỉu' };
+    case 'court': return { txt: `±${Math.round(TYPHU_COURT_RATE * 100)}%`, tone: null, say: `kiện 1 người, bên thua mất ${Math.round(TYPHU_COURT_RATE * 100)}% tài sản` };
+    case 'portal': return { txt: '', tone: null, say: 'chọn ô bất kỳ để bay tới' };
     default: return { txt: '', tone: null, say: '' };
   }
 }
@@ -146,7 +159,13 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
   const c = TYPHU_BOARD[p.index];
   const owned = p.ownerHex !== null;
   const isLand = c.kind === 'land';
-  const pr = priceOf(c);
+  const base = priceOf(c);
+  // đã có chủ: không hiện giá mua nữa (bán lại ngân hàng thì hiện giá như cũ).
+  // Đất người khác: số đỏ là tiền bạn sẽ mất; đất của bạn: số xanh là tiền người khác vào phải trả bạn.
+  const pr = c.kind === 'start' && p.startTxt ? { txt: `+${p.startTxt}`, tone: 'plus' as const, say: `bạn đi qua được ${p.startTxt}` }
+    : !owned || p.rentTxt == null ? base
+    : p.rentMine ? { txt: `+${p.rentTxt}`, tone: 'plus' as const, say: `người khác vào trả bạn ${p.rentTxt}` }
+    : { txt: `-${p.rentTxt}`, tone: 'minus' as const, say: `bạn vào mất ${p.rentTxt} tiền thuê` };
   const name = shortCellName(c.name).toUpperCase();
   const label = `${p.index + 1}. ${c.name}${p.airportDestName ? `, bay tới ${p.airportDestName}` : ''}${p.ownerName ? `, thuộc ${p.ownerName}` : ''}${pr.say ? `, ${pr.say}` : ''}`;
   const frame = [
@@ -162,6 +181,8 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
   // ga có sao vẫn hiện mặt chủ (sao vẽ riêng); đất có nhà thì nhà thay cho mặt chủ
   const face = owned && (p.houses === 0 || isStation) ? <Image source={{ uri: p.ownerPortrait! }} style={[styles.ownerFace, faceStyle, { borderColor: p.ownerHex! }]} /> : null;
   const priceTxt = pr.txt;
+  // chuỗi dài ("-20~30%", "-12,5k$") thì chữ nhỏ lại cho vừa ô, không bị cắt "…"
+  const priceChars = [...priceTxt].length * CH;
   const minus = pr.tone === 'minus';
   const plus = pr.tone === 'plus' && c.kind !== 'start';
 
@@ -204,7 +225,7 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
     const W = p.w;
     const H = p.h;
     const bandH = band ? Math.max(11, H * 0.22) : 0;
-    const priceSize = clamp(Math.min(H * 0.16, W / 4.6), 7, 18);
+    const priceSize = clamp(Math.min(H * 0.16, W / Math.max(4.6, priceChars)), 6, 18);
     const priceLH = priceTxt !== '' ? Math.round(priceSize * 1.22) : 0;
     const starSize = clamp(W / 4.2, 7, 14);
     const starH = isStation && p.houses > 0 ? Math.round(starSize * 1.15) : 0;
@@ -241,7 +262,7 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
   const iconSize = clamp(Math.min(H * 0.64, W * 0.3), 8, 90);
   const faceW = isLand && face ? faceSize + 3 : 0;
   const textW = W - bandW - (isLand ? faceW : iconSize + 4) - 6;
-  const priceSize = clamp(Math.min(H * 0.27, textW / 4.2), 7, 18);
+  const priceSize = clamp(Math.min(H * 0.27, textW / Math.max(4.2, priceChars)), 6, 18);
   const priceLH = priceTxt !== '' ? Math.round(priceSize * 1.22) : 0;
   const starSize = clamp(Math.min(H * 0.24, textW / 4), 7, 14);
   const starH = isStation && p.houses > 0 ? Math.round(starSize * 1.15) : 0;

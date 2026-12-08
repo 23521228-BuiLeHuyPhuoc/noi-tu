@@ -4,8 +4,9 @@
  * - Vào tù (Police Officer 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
  * - Sân bay (Airplane Departure 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
  * - Rủi ro (Warning Sign 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
- * - Sòng bạc (Slot Machine), Lễ hội (Fireworks), Ngân hàng (Bank), Trạm BOT (Vertical Traffic Light) — @iconify-json/fluent-emoji
- * - Bến ga / Tiện ích / Cơ hội / Thuế: lấy từ kho biểu tượng chuẩn PACK (`typhuIconPack`).
+ * - Sòng bạc (Slot Machine), Lễ hội (Fireworks), Ngân hàng (Bank), Trạm BOT (Vertical Traffic Light),
+ *   Tòa án (Balance Scale), Cổng dịch chuyển (Cyclone) — @iconify-json/fluent-emoji
+ * - Bến ga / Cơ hội / Thuế: lấy từ kho biểu tượng chuẩn PACK (`typhuIconPack`).
  */
 import { TYPHU_BOARD, type TyPhuCell } from '../../shared/src/typhu';
 import { fluentSvgUri, gameIconSvgUri } from './components/Icons';
@@ -20,6 +21,8 @@ const PICTO = {
   festival: fluentSvgUri('fireworks'),
   bank: fluentSvgUri('bank'),
   toll: fluentSvgUri('vertical-traffic-light'),
+  court: fluentSvgUri('balance-scale'),
+  portal: fluentSvgUri('cyclone'),
 };
 
 /** icon theo đúng vị trí trên bàn 40 ô */
@@ -30,11 +33,9 @@ const BY_INDEX: Record<number, string> = {
   5: PACK.trainReading,
   7: PACK.chancePink,
   10: PICTO.jail,
-  12: PACK.bulb,
   15: PACK.trainPenn,
   20: PICTO.airport,
   25: PACK.trainBo,
-  28: PACK.tap,
   30: PICTO.gotojail,
   35: PACK.trainShort,
   36: PACK.chanceOrange,
@@ -43,9 +44,9 @@ const BY_INDEX: Record<number, string> = {
 /** biểu tượng ô Sân bay và ô Rủi ro (dùng cả ở bảng chi tiết, thẻ rút) */
 export const AIRPORT_ICON = PICTO.airport;
 export const RISK_ICON = PICTO.risk;
-/** biểu tượng các ô đặc biệt mới (Sòng bạc, Lễ hội, Ngân hàng, Trạm BOT) */
+/** biểu tượng các ô đặc biệt mới (Sòng bạc, Lễ hội, Ngân hàng, Trạm BOT, Tòa án, Cổng dịch chuyển) */
 export const SPECIAL_ICON: Partial<Record<TyPhuCell['kind'], string>> = {
-  casino: PICTO.casino, festival: PICTO.festival, bank: PICTO.bank, toll: PICTO.toll,
+  casino: PICTO.casino, festival: PICTO.festival, bank: PICTO.bank, toll: PICTO.toll, court: PICTO.court, portal: PICTO.portal,
 };
 
 function pictoOf(c: TyPhuCell, i: number): string {
@@ -57,8 +58,10 @@ function pictoOf(c: TyPhuCell, i: number): string {
       return PICTO.risk;
     case 'station':
       return PACK.trainReading;
-    case 'utility':
-      return c.name.includes('nước') ? PACK.tap : PACK.bulb;
+    case 'court':
+      return PICTO.court;
+    case 'portal':
+      return PICTO.portal;
     case 'tax':
       return c.name.includes('xa xỉ') ? PACK.ring : PACK.taxIncome;
     case 'start':

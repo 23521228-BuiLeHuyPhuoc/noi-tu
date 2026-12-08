@@ -35,16 +35,19 @@ const KIND_ICON: Record<string, string> = {
 
 export function iconCodeOf(c: TyPhuCell): string {
   if (c.kind === 'land') return LAND_ICON[c.name] ?? '1f3e0';
-  if (c.kind === 'utility') return c.name.includes('điện') ? '26a1' : '1f4a7';
   if (c.kind === 'tax' && c.name.includes('xa xỉ')) return '1f48e';
   return KIND_ICON[c.kind] ?? '2753';
 }
 
 export const iconUri = (code: string): string => TWEMOJI[code];
 // Sân bay, Rủi ro và các ô đặc biệt mới không có trong bộ Twemoji đóng gói: dùng bộ biểu tượng Fluent
-export const ICON_BY_CELL: string[] = TYPHU_BOARD.map((c) => (
+const iconOfCell = (c: TyPhuCell): string => (
   c.kind === 'airport' ? AIRPORT_ICON : c.kind === 'community' ? RISK_ICON : SPECIAL_ICON[c.kind] ?? iconUri(iconCodeOf(c))
-));
+);
+/** biểu tượng theo vị trí ô, đọc theo bàn của ván đang xem (đất được xáo chỗ mỗi ván) */
+export const ICON_BY_CELL: readonly string[] = new Proxy([] as string[], {
+  get: (_t, k) => (typeof k === 'string' && /^\d+$/.test(k) ? iconOfCell(TYPHU_BOARD[Number(k)]) : undefined),
+});
 export const FX_ICON = {
   coin: iconUri('1fa99'), bag: iconUri('1f4b0'), bill: iconUri('1f4b5'), siren: iconUri('1f6a8'),
   house: iconUri('1f3e0'), hotel: iconUri('1f3e8'), skull: iconUri('1f480'), dice: iconUri('1f3b2'),

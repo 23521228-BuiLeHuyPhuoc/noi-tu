@@ -542,8 +542,11 @@ export interface TyPhuView {
    * ticket: rút được thẻ Cơ hội "vé ra tù", chọn mua hay không.
    * casino: dừng ở Sòng bạc, chọn cược Tài / Xỉu hoặc bỏ qua; festival: dừng ở ô Lễ hội, chọn đất của mình để mở lễ hội.
    * Đang ở tù mà tới lượt (step roll): phải trả tiền / dùng vé ra tù mới được đổ, hoặc chọn ở lại.
+   * pick: thẻ Cơ hội cho chọn 1 ô (nâng lên khách sạn / ủi sạch nhà đối thủ), danh sách ô trong `pick`.
+   * court: dừng ở Tòa án, chọn người để kiện (danh sách trong `court`) hoặc bỏ qua;
+   * portal: dừng ở Cổng dịch chuyển, chọn ô để bay tới (danh sách trong `portal`) hoặc đứng yên.
    */
-  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'ticket' | 'casino' | 'festival';
+  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'ticket' | 'casino' | 'festival' | 'pick' | 'court' | 'portal';
   dice: [number, number] | null;
   rollId: number;
   /** ô đang chờ quyết định mua (step buy) hoặc nâng cấp (step upgrade) */
@@ -581,6 +584,20 @@ export interface TyPhuView {
   hostCell?: number | null;
   /** số Bùa hộ mệnh mỗi người đang cất (miễn tiền thuê 1 lần) */
   shields?: Record<string, number>;
+  /** step pick: hotel = chọn đất của mình nâng thẳng lên khách sạn; demolish = chọn ô đối thủ để ủi sạch nhà */
+  pick?: { mode: 'hotel' | 'demolish' | 'grab'; cells: number[] } | null;
+  /** cách xếp đất của ván (vị trí -> chỉ số ô trong bàn mẫu TYPHU_TEMPLATE); không có = bàn mẫu */
+  layout?: number[] | null;
+  /** thẻ Thu tiền gấp đôi còn giữ: lần tới có người vào đất thì họ trả x2 */
+  boosts?: Record<string, number>;
+  /** thẻ Xui tận mạng còn giữ: lần tới vào đất người khác thì trả x2 */
+  curses?: Record<string, number>;
+  /** thẻ Kẹt xe: số lượt sắp bị bỏ qua */
+  skips?: Record<string, number>;
+  /** step court: những người kiện được */
+  court?: { targets: string[] } | null;
+  /** step portal: những ô Cổng dịch chuyển cho bay tới */
+  portal?: { cells: number[] } | null;
 }
 
 // ================= Hành động trong game =================
@@ -612,6 +629,12 @@ export type GameAction =
   | { type: 'tp_taixiu'; side: 'tai' | 'xiu'; amount: number }
   /** Cờ tỷ phú, ô Lễ hội: mở lễ hội ở ô `cell` của mình */
   | { type: 'tp_festival'; cell: number }
+  /** Cờ tỷ phú, thẻ Thần tài / Xe ủi (step pick): chọn ô `cell` */
+  | { type: 'tp_pick'; cell: number }
+  /** Cờ tỷ phú, ô Tòa án (step court): kiện người chơi `target` */
+  | { type: 'tp_sue'; target: string }
+  /** Cờ tỷ phú, ô Cổng dịch chuyển (step portal): bay tới ô `cell` */
+  | { type: 'tp_portal'; cell: number }
   | { type: 'speed'; value: number }
   | { type: 'ms_night'; target?: string | null; target2?: string | null; save?: boolean; poison?: string | null }
   | { type: 'ms_wolfChat'; text: string }

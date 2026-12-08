@@ -136,7 +136,7 @@ export const RULES: Record<GameType, string[]> = {
   typhu: [
     'Mỗi người 1.500$. Đổ 2 xúc xắc, dừng ở đất trống thì được mua.',
     'Dừng ở đất người khác phải trả tiền thuê (đủ bộ cùng màu thì x2). Dừng ở đất của mình thì nâng nhà, lên khách sạn.',
-    'Đi vượt qua Xuất phát nhận 500$. Thiếu tiền thì tự chọn bán từng lô; bán hết vẫn thiếu mới phá sản. Người trụ lại cuối cùng thắng.',
+    'Đi vượt qua Xuất phát được tiền: càng nghèo nhận càng nhiều. Thiếu tiền thì tự chọn bán từng lô; bán hết vẫn thiếu mới phá sản. Người trụ lại cuối cùng thắng.',
   ],
   masoi: [
     'Mỗi người nhận một vai trò bí mật (Ma Sói, Tiên Tri, Bảo Vệ, Phù Thủy, Thợ Săn, Thần Tình Yêu, Kẻ Ngố, Thám Tử, Dân Làng).',

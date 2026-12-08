@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TyPhuGame, TYPHU_CARDS, TYPHU_COMMUNITY_CARDS } from '../src/games/typhu';
 import type { EngineContext } from '../src/games/engine';
 import type { GameResult, TyPhuView } from '../../shared/src/types';
-import { TYPHU_BOARD, TYPHU_MOVE_STEP_MS, TYPHU_PASS_START, isTyPhuProperty, rentOf, typhuCellPos, stationRent, utilityRent, suggestSales } from '../../shared/src/typhu';
+import { TYPHU_BOARD, TYPHU_MOVE_STEP_MS, isTyPhuProperty, jailFine, jailTicketPrice, rentOf, typhuCellPos, stationRent, suggestSales } from '../../shared/src/typhu';
 import { simulateThrow } from '../src/games/dice3d';
 import { DICE_DEFAULT_IMPULSE, DICE_FACES, DICE_FRAME_STRIDE, TRAY_HX, TRAY_HZ, sanitizeImpulse } from '../../shared/src/dice';
 import { smallDict } from './helpers';
@@ -59,7 +59,7 @@ afterEach(() => vi.useRealTimers());
 describe('Cờ tỷ phú V2', () => {
  it('has exactly 40 perimeter cells and the complete property mix', () => {
   expect(TYPHU_BOARD).toHaveLength(40);
-  for (const [kind, count] of Object.entries({land:22, station:4, utility:2, chance:2, community:1, tax:1, casino:1, festival:1, bank:1, toll:1}))
+  for (const [kind, count] of Object.entries({land:22, station:4, court:1, portal:1, chance:2, community:1, tax:1, casino:1, festival:1, bank:1, toll:1}))
    expect(TYPHU_BOARD.filter(c => c.kind === kind)).toHaveLength(count);
   expect([0,10,20,30].map(i => TYPHU_BOARD[i].kind)).toEqual(['start','jail','airport','gotojail']);
   expect(new Set(TYPHU_BOARD.map((_, i) => typhuCellPos(i).join(','))).size).toBe(40);
@@ -91,30 +91,28 @@ describe('Cờ tỷ phú V2', () => {
   expect(b.g.action('p0',{type:'build',cell:3}).ok).toBe(true);
   expect(b.v().houses[3]).toBe(1);expect(b.v().cash.p0).toBe(1450);
  });
- it('buys stations and utilities and scales their rent by owned count', () => {
+ it('buys stations and scales their rent by owned count', () => {
   // ga: 50$ × số ga (đủ 4 ga = gấp 4), mỗi sao x2
-  expect([1,2,3,4].map(n=>stationRent(n))).toEqual([50,100,150,200]);expect(stationRent(2,3)).toBe(800);expect(utilityRent(2,7)).toBe(140);
+  expect([1,2,3,4].map(n=>stationRent(n))).toEqual([50,100,150,200]);expect(stationRent(2,3)).toBe(800);
   const a=make(['An','Bình'],[2,3]); a.g.action('p0',{type:'roll'});a.settle();
   expect(a.v().pendingBuy).toBe(5); a.g.action('p0',{type:'buy'});expect(a.v().cash.p0).toBe(1300);
   const b=make(['An','Bình'],[2,3]);b.own([5,15,25],'p1');b.g.action('p0',{type:'roll'});b.settle();expect(b.v().cash.p0).toBe(1350);
-  const c=make(['An','Bình'],[3,4]);c.pl(0).pos=5;c.own([12,28],'p1');c.g.action('p0',{type:'roll'});c.settle();expect(c.v().cash.p0).toBe(1360);
-  expect(c.g.action('p0',{type:'build',cell:12}).ok).toBe(false);
  });
  it('Rủi ro only draws bad cards (paid to the bank) and preserves doubles', () => {
   const {g,v,settle}=make(['An','Bình'],[1,1,{card:0}]);g.action('p0',{type:'roll'});settle();
   expect(v().card).toMatchObject({good:false});expect(v().card?.text).toContain('mũ bảo hiểm');
-  expect(v().cash.p0).toBe(1450);expect(v().cash.p1).toBe(1500);expect(v().step).toBe('roll');
+  expect(v().cash.p0).toBe(1200);expect(v().cash.p1).toBe(1500);vi.advanceTimersByTime(8000);expect(v().step).toBe('roll');
  });
  it('every Cơ hội card helps and every Rủi ro card hurts', () => {
-  for (const c of TYPHU_CARDS) expect((c.money ?? 0) >= 0 && !c.jail && !c.perLevel && (c.move ?? 0) >= 0).toBe(true);
-  for (const c of TYPHU_COMMUNITY_CARDS) expect((c.money ?? 0) <= 0 && !c.each && !c.ownLand && (c.move ?? 0) <= 0).toBe(true);
+  for (const c of TYPHU_CARDS) expect(!c.lossPct && !c.jail && !c.sue && (c.move ?? 0) >= 0).toBe(true);
+  for (const c of TYPHU_COMMUNITY_CARDS) expect(!c.gainPct && !c.eachPct && !c.ownLand && (c.move ?? 0) <= 0).toBe(true);
  });
- it('Cơ hội: jail ticket costs 100$ (half the 200$ fine), is kept in the pocket and frees you from jail', () => {
+ it('Cơ hội: jail ticket costs half the jail fine, is kept in the pocket and frees you from jail', () => {
   const {g,v,pl,settle}=make(['An','Bình'],[1,2,{card:6}]);pl(0).pos=4;
   g.action('p0',{type:'roll'});settle();
   expect(v().card?.text).toContain('Vé ra tù');expect(v().step).toBe('ticket');
   expect(g.action('p0',{type:'buy'}).ok).toBe(true);
-  expect(v().cash.p0).toBe(1400);expect(v().tickets?.p0).toBe(1);
+  expect(jailTicketPrice(1500)).toBe(120);expect(v().cash.p0).toBe(1500-120);expect(v().tickets?.p0).toBe(1);
   // lần sau vào tù: dùng vé ra ngay, không mất tiền, rồi đổ bình thường
   const b=make(['An','Bình'],[2,3]);b.pl(0).jail=0;b.pl(0).pos=10;(b.g as unknown as {tickets:Record<string,number>}).tickets.p0=1;
   expect(b.g.action('p0',{type:'roll'}).ok).toBe(false);
@@ -144,15 +142,15 @@ describe('Cờ tỷ phú V2', () => {
  });
  it('passes start, charges tax and sends players to jail', () => {
   // từ ô 36 đi qua ô 38 Trạm BOT (mất 30$) rồi vượt Xuất phát
-  const a=make(['An','Bình'],[2,3]);a.pl(0).pos=36;a.g.action('p0',{type:'roll'});a.settle();expect(a.v().cash.p0).toBe(1500+TYPHU_PASS_START-30);
+  const a=make(['An','Bình'],[2,3]);a.pl(0).pos=36;a.g.action('p0',{type:'roll'});a.settle();expect(a.v().cash.p0).toBe(1470+510);
   // dừng ĐÚNG ô Xuất phát: không được đồng nào (đi ngang BOT vẫn mất phí)
   const e=make(['An','Bình'],[1,3]);e.pl(0).pos=36;e.g.action('p0',{type:'roll'});e.settle();expect(e.v().pos.p0).toBe(0);expect(e.v().cash.p0).toBe(1500-30);
   // ô 4 Thuế lũy tiến: 10% tổng tài sản 1.500$ = 150$
-  const b=make(['An','Bình'],[1,3]);b.g.action('p0',{type:'roll'});b.settle();expect(b.v().cash.p0).toBe(1350);
+  const b=make(['An','Bình'],[1,3]);b.g.action('p0',{type:'roll'});b.settle();expect(b.v().cash.p0).toBe(1200);
   const c=make(['An','Bình'],[3,4]);c.pl(0).pos=23;c.g.action('p0',{type:'roll'});c.settle();expect(c.v().pos.p0).toBe(10);expect(c.v().jail.p0).toBe(0);
  });
  it('handles jail release, third doubles, liquidation, bankruptcy and asset ranking', () => {
-  const a=make(['An','Bình']);a.pl(0).jail=0;expect(a.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(a.v().cash.p0).toBe(1300);
+  const a=make(['An','Bình']);a.pl(0).jail=0;expect(a.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(a.v().cash.p0).toBe(1500-jailFine(1500));
   const b=make(['An','Bình'],[2,2]);(b.g as unknown as {players:{doubles:number}[]}).players[0].doubles=2;b.g.action('p0',{type:'roll'});expect(b.v().jail.p0).toBe(0);
   // thiếu tiền phạt Trạm BOT (150$): không tự bán, chờ người chơi tự chọn; bán hết vẫn thiếu mới phá sản
   const c=make(['An','Bình'],[1,3]);c.pl(0).pos=34;c.pl(0).cash=1;c.own([1],'p0');c.g.action('p0',{type:'roll'});c.settle();
@@ -161,24 +159,24 @@ describe('Cờ tỷ phú V2', () => {
   expect(c.g.action('p0',{type:'roll'}).ok).toBe(false);
   expect(c.g.action('p0',{type:'sell',cell:1}).ok).toBe(true);
   expect(c.v().bankrupt).toEqual(['p0']);expect(c.finished[0].winnerId).toBe('p1');expect(c.v().owners[1]).toBeUndefined();
-  const d=make(['An','Bình']);d.own([5,12],'p1');d.g.action('p0',{type:'end'});expect(d.finished[0].winnerId).toBe('p1');
+  const d=make(['An','Bình']);d.own([5,15],'p1');d.g.action('p0',{type:'end'});expect(d.finished[0].winnerId).toBe('p1');
  });
- it('jail: must pay 200$ (or use a ticket) before rolling; may stay up to 3 turns, then must pay (selling if needed)', () => {
+ it('jail: must pay 15% of assets, at least 200$ (or use a ticket) before rolling; may stay up to 3 turns, then must pay (selling if needed)', () => {
   const a=make(['An','Bình'],[1,2]);a.pl(0).jail=0;a.pl(0).pos=10;
   expect(a.g.action('p0',{type:'roll'}).ok).toBe(false);
   expect(a.g.action('p0',{type:'stayJail'}).ok).toBe(true);
   expect(a.v().jail.p0).toBe(1);expect(a.v().pos.p0).toBe(10);expect(a.v().movement).toBeNull();
   vi.advanceTimersByTime(WAIT);expect(a.v().currentPlayerId).toBe('p1');
-  // trả 200 rồi mới đổ
+  // trả 15% tài sản (1.500$ -> 230$) rồi mới đổ
   const b=make(['An','Bình'],[1,1]);b.pl(0).jail=1;b.pl(0).pos=10;
-  expect(b.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(b.v().cash.p0).toBe(1300);expect(b.v().jail.p0).toBeUndefined();
-  expect(b.g.action('p0',{type:'roll'}).ok).toBe(true);b.settle();expect(b.v().pos.p0).toBe(12);expect(b.v().step).toBe('buy');
-  // đã ngồi đủ 3 lượt: tới lượt là bắt buộc trả 200 (không cho ở lại nữa)
+  expect(jailFine(1500)).toBe(230);expect(b.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(b.v().cash.p0).toBe(1270);expect(b.v().jail.p0).toBeUndefined();
+  expect(b.g.action('p0',{type:'roll'}).ok).toBe(true);b.settle();expect(b.v().pos.p0).toBe(12);expect(b.v().step).toBe('court');
+  // đã ngồi đủ 3 lượt: tới lượt là bắt buộc trả (không cho ở lại nữa)
   const c=make(['An','Bình']);c.pl(0).jail=0;c.pl(1).jail=3;c.pl(1).pos=10;
   c.g.action('p0',{type:'stayJail'});vi.advanceTimersByTime(WAIT);
-  expect(c.v().currentPlayerId).toBe('p1');expect(c.v().jail.p1).toBeUndefined();expect(c.v().cash.p1).toBe(1300);expect(c.v().step).toBe('roll');
+  expect(c.v().currentPlayerId).toBe('p1');expect(c.v().jail.p1).toBeUndefined();expect(c.v().cash.p1).toBe(1270);expect(c.v().step).toBe('roll');
   expect(c.g.action('p1',{type:'stayJail'}).ok).toBe(false);
-  // không đủ tiền: tự chọn bán tài sản tới khi đủ 200 rồi mới được đi
+  // không đủ tiền: tự chọn bán tài sản tới khi đủ (nghèo thì mức sàn 200$) rồi mới được đi
   const d=make(['An','Bình']);d.pl(0).jail=0;d.pl(1).jail=3;d.pl(1).cash=150;d.own([1,3],'p1');
   d.g.action('p0',{type:'stayJail'});vi.advanceTimersByTime(WAIT);
   expect(d.v().step).toBe('debt');expect(d.v().debt).toMatchObject({amount:200,to:null});
