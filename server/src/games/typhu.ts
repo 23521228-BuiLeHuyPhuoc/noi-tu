@@ -26,7 +26,7 @@ import {
   TYPHU_AIRPORT, TYPHU_BOARD, TYPHU_JAIL, TYPHU_JAIL_MAX, TYPHU_MAX_HOUSES, TYPHU_SIZE,
   TYPHU_START_CASH, TYPHU_TURN_SECONDS, groupCells, rentOf, isTyPhuProperty, stationRent, courtStake, portalCells,
   liquidValueOf, maxLevelOf, upgradeCostOf, sellValueOf, resaleOf, TYPHU_MOVE_STEP_MS, TYPHU_ROLL_MIN_MS, type TyPhuMovement,
-  TYPHU_BANK_PCT, TYPHU_CASINO_MIN, typhuCardReadMs, jailFine, jailTicketPrice,
+  TYPHU_BANK_PCT, TYPHU_CASINO_MIN, typhuCardReadMs, jailFine,
   TYPHU_TEMPLATE, typhuBoardOf, typhuLayout, withTyPhuBoard, type TyPhuCell, assetValueOf, bankInterest, baseRentAt, casinoBets, pctOf, rentMultOf, startBonus, taiXiuOf, taxDue, tollDue, visitFee,
 } from '../../../shared/src/typhu';
 import type { ActionResult, GameAction, TyPhuLogKind, TyPhuView } from '../../../shared/src/types';
@@ -54,7 +54,7 @@ interface Card {
   ownLand?: boolean;
   /** nhận tiền Xuất phát (tính theo cả bàn) */
   startBonus?: boolean;
-  /** được mua vé ra tù (nửa tiền ra tù), cất trong túi để dùng sau */
+  /** nhận ngay 1 vé ra tù (miễn phí), cất trong túi để dùng sau */
   ticket?: boolean;
   /** cất 1 Bùa hộ mệnh: lần tới dừng ở đất người khác được miễn tiền thuê */
   shield?: boolean;
@@ -133,7 +133,7 @@ export const TYPHU_CARDS: Card[] = [
   { text: 'Được hoàn thuế: nhận 22% tài sản', gainPct: 0.22, min: 200 },
   { text: 'Trúng thầu dự án: nhận 28% tài sản', gainPct: 0.28, min: 200 },
   { text: 'Sinh nhật bạn! Mỗi người mừng 20% tài sản của họ', eachPct: 0.2, min: 100 },
-  { text: 'Vé ra tù nửa giá 🎫: mua bằng nửa tiền ra tù, cất trong túi, lúc ở tù dùng để ra ngay', ticket: true },
+  { text: 'Vé ra tù 🎫: nhận ngay 1 vé cất trong túi, lúc ở tù dùng để ra ngay không mất tiền', ticket: true },
   { text: 'Tiến tới đất gần nhất của bạn để nâng cấp (chưa có đất thì nhận 20% tài sản)', ownLand: true, gainPct: 0.2, min: 200 },
   { text: 'Bùa hộ mệnh 🛡️: lần tới dừng ở đất người khác được miễn tiền thuê', shield: true },
   { text: 'Khách thuê trả trước cả năm: nhận 24% tài sản', gainPct: 0.24, min: 200 },
@@ -334,8 +334,8 @@ export class TyPhuGame implements GameEngine {
         return { ok: true };
       case 'payJail':
         if (this.step !== 'roll' || me.jail === null) return { ok: false, reason: 'bad_action' };
-        // không tự bán nhà đất: thiếu tiền mặt thì người chơi tự bán trước
-        const fine = jailFine(this.worth(me));
+        // 20% tiền mặt đang có (không có mức sàn) nên lúc nào cũng trả được
+        const fine = jailFine(me.cash);
         if (me.cash < fine) return { ok: false, reason: 'no_money' };
         me.cash -= fine;
         if (this.mode === 'chaos_festival') this.jackpotPool += fine;
@@ -353,15 +353,6 @@ export class TyPhuGame implements GameEngine {
         this.stayJail(me);
         return { ok: true };
       case 'buy': {
-        if (this.step === 'ticket') {
-          const price = jailTicketPrice(this.worth(me));
-          if (me.cash < price) return { ok: false, reason: 'no_money' };
-          me.cash -= price;
-          this.tickets[me.id] = (this.tickets[me.id] ?? 0) + 1;
-          this.addLog('jail', `${me.name} mua vé ra tù giá ${fmt(price)}$ 🎫`);
-          this.afterLanding();
-          return { ok: true };
-        }
         if (this.step !== 'buy' || this.pendingBuy === null) return { ok: false, reason: 'bad_action' };
         const c = TYPHU_BOARD[this.pendingBuy];
         if (!isTyPhuProperty(c) || me.cash < c.price) return { ok: false, reason: 'no_money' };
@@ -421,10 +412,6 @@ export class TyPhuGame implements GameEngine {
           this.afterLanding();
           return { ok: true };
         }
-        if (this.step === 'ticket') {
-          this.skipTicket();
-          return { ok: true };
-        }
         if (this.step === 'upgrade') {
           this.skipUpgrade();
           return { ok: true };
@@ -467,12 +454,8 @@ export class TyPhuGame implements GameEngine {
       case 'roll':
         if (me.jail === null) return { type: 'roll' };
         if ((this.tickets[me.id] ?? 0) > 0) return { type: 'useTicket' };
-        if (me.cash >= jailFine(this.worth(me)) + reserve * 2 || me.jail >= TYPHU_JAIL_MAX) {
-          return me.cash >= jailFine(this.worth(me)) ? { type: 'payJail' } : null;
-        }
-        return { type: 'stayJail' };
-      case 'ticket':
-        return me.cash >= jailTicketPrice(this.worth(me)) + reserve * 3 ? { type: 'buy' } : { type: 'skip' };
+        // ra tù còn đủ vốn thì trả để đi tiếp, không thì ngồi lại cho đỡ dính tiền thuê
+        return me.cash - jailFine(me.cash) >= reserve * 2 || me.jail >= TYPHU_JAIL_MAX ? { type: 'payJail' } : { type: 'stayJail' };
       case 'buy': {
         const cell = this.pendingBuy;
         const c = cell === null ? undefined : TYPHU_BOARD[cell];
@@ -1203,15 +1186,9 @@ export class TyPhuGame implements GameEngine {
   private cardEffect(card: Card): void {
     const me = this.players[this.current];
     if (card.ticket) {
-      // chỉ mua bằng tiền mặt đang có, không bắt bán nhà
-      if (me.cash >= jailTicketPrice(this.worth(me))) {
-        this.step = 'ticket';
-        this.pendingBuy = null;
-        this.armIdle();
-        this.ctx.changed();
-        return;
-      }
-      this.addLog('info', `${me.name} không đủ ${fmt(jailTicketPrice(this.worth(me)))}$ tiền mặt để mua vé ra tù`);
+      // trúng là nhận luôn, không phải mua
+      this.tickets[me.id] = (this.tickets[me.id] ?? 0) + 1;
+      this.addLog('jail', `${me.name} nhận 1 vé ra tù 🎫`);
       return this.afterLanding();
     }
     if (card.jail) {
@@ -1559,12 +1536,6 @@ export class TyPhuGame implements GameEngine {
     this.afterLanding();
   }
 
-  private skipTicket(): void {
-    if (this.step !== 'ticket') return;
-    this.addLog('info', `${this.players[this.current].name} không mua vé ra tù`);
-    this.afterLanding();
-  }
-
   private skipUpgrade(): void {
     if (this.step !== 'upgrade') return;
     this.pendingBuy = null;
@@ -1753,11 +1724,11 @@ export class TyPhuGame implements GameEngine {
     this.buyoutOffer = null;
     this.debt = null;
     const me = this.players[this.current];
-    // ngồi tù đủ lượt tối đa: bắt buộc ra (có vé thì dùng vé, không thì trả tiền; thiếu thì tự chọn bán tài sản)
+    // ngồi tù đủ lượt tối đa: bắt buộc ra (có vé thì dùng vé, không thì trả 20% tiền mặt)
     if (me && me.jail !== null && me.jail >= TYPHU_JAIL_MAX) {
       if ((this.tickets[me.id] ?? 0) > 0) this.useTicket(me);
       else {
-        const fine = jailFine(this.worth(me));
+        const fine = jailFine(me.cash);
         return this.pay(me, fine, null, 'trả tiền ra tù', () => {
           me.jail = null;
           this.addLog('jail', `${me.name} ngồi đủ ${TYPHU_JAIL_MAX} lượt, trả ${fmt(fine)}$ ra tù`);
@@ -1794,8 +1765,7 @@ export class TyPhuGame implements GameEngine {
       // treo máy khi đang ở tù: coi như chọn ở lại (đủ lượt tối đa thì beginRoll đã bắt trả tiền)
       if (me && me.jail !== null) this.armTimer(() => this.stayJail(me), ROLL_IDLE_MS);
       else this.armTimer(() => this.roll(), ROLL_IDLE_MS);
-    } else if (this.step === 'ticket') this.armTimer(() => this.skipTicket(), ROLL_IDLE_MS);
-    else if (this.step === 'buy') this.armTimer(() => this.skipBuy(), ROLL_IDLE_MS);
+    } else if (this.step === 'buy') this.armTimer(() => this.skipBuy(), ROLL_IDLE_MS);
     else if (this.step === 'upgrade') this.armTimer(() => this.skipUpgrade(), ROLL_IDLE_MS);
     else if (this.step === 'buyout') this.armTimer(() => this.skipBuyout(), ROLL_IDLE_MS);
     else if (this.step === 'debt') this.armTimer(() => this.autoSettle(), ROLL_IDLE_MS);

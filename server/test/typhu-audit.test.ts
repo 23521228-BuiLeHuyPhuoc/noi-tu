@@ -10,7 +10,7 @@ import type { EngineContext } from '../src/games/engine';
 import type { GameResult, TyPhuView } from '../../shared/src/types';
 import {
   TYPHU_BOARD, TYPHU_GROUPS, TYPHU_JAIL, TYPHU_JAIL_MAX, TYPHU_MAX_HOUSES, TYPHU_SIZE,
-  TYPHU_CASINO_MIN, assetValueOf, jailFine, jailTicketPrice, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf, bankInterest, casinoBets, rentMultOf, visitFee,
+  TYPHU_CASINO_MIN, assetValueOf, jailFine, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf, bankInterest, casinoBets, rentMultOf, visitFee,
   groupCells, isTyPhuProperty, liquidValueOf, maxLevelOf, rentOf, stationRent, suggestSales, upgradeCostOf, courtStake, portalCells,
 } from '../../shared/src/typhu';
 import { smallDict } from './helpers';
@@ -147,16 +147,6 @@ function playAudited(n: number, seed: number, shuffleBoard = false) {
     if (s.step === 'court') { doCourt(cur); continue; }
     if (s.step === 'portal') { doPortal(cur); continue; }
     if (s.step === 'casino' || s.step === 'festival') { g.action(cur, { type: 'skip' }); continue; }
-    if (s.step === 'ticket') {
-      const before = s.cash[cur];
-      if (before >= 300 && bot() < 0.6) {
-        g.action(cur, { type: 'buy' });
-        const a = v();
-        if (a.cash[cur] !== before - jailTicketPrice(before + assetValueOf(cur, s.owners, s.houses))) fail('mua vé ra tù trừ sai tiền');
-        if ((a.tickets?.[cur] ?? 0) !== (s.tickets?.[cur] ?? 0) + 1) fail('mua vé mà không có vé');
-      } else g.action(cur, { type: 'skip' });
-      continue;
-    }
     if (s.step === 'buy') {
       const c = TYPHU_BOARD[s.pendingBuy!];
       const price = isTyPhuProperty(c) ? c.price : 0;
@@ -204,9 +194,9 @@ function playAudited(n: number, seed: number, shuffleBoard = false) {
         const a = v();
         if (cur in a.jail || a.cash[cur] !== before.cash[cur]) fail('dùng vé ra tù sai');
         transcript.push(`${cur} dùng vé ra tù`);
-      } else if (before.cash[cur] >= jailFine(before.cash[cur] + assetValueOf(cur, before.owners, before.houses)) && bot() < 0.5) {
-        // tiền ra tù 15% tổng tài sản (ít nhất 200$)
-        const fine = jailFine(before.cash[cur] + assetValueOf(cur, before.owners, before.houses));
+      } else if (bot() < 0.5) {
+        // tiền ra tù 20% tiền mặt đang có (không có mức sàn nên luôn trả được)
+        const fine = jailFine(before.cash[cur]);
         g.action(cur, { type: 'payJail' });
         const a = v();
         if (cur in a.jail) fail('nộp tiền ra tù mà vẫn ở tù');
@@ -343,7 +333,6 @@ function playAudited(n: number, seed: number, shuffleBoard = false) {
       const x = v();
       if (x.movement) { settle(); continue; }
       if (x.step === 'debt') { resolveDebt(); continue; }
-      if (x.step === 'ticket') { g.action(cur, { type: x.cash[cur] >= 300 && bot() < 0.6 ? 'buy' : 'skip' }); continue; }
       if (x.step === 'pick') { doPick(cur); continue; }
       if (x.step === 'court') { doCourt(cur); continue; }
       if (x.step === 'portal') {

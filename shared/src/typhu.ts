@@ -197,14 +197,10 @@ export const TYPHU_JAIL = 10;
 export const TYPHU_COLS = 11;
 export const TYPHU_ROWS = 11;
 export const TYPHU_START_CASH = 1500;
-/** tiền ra tù tối thiểu; thật ra phải trả TYPHU_JAIL_RATE tổng tài sản (xem jailFine), trả (hoặc dùng vé) mới được đổ */
-export const TYPHU_JAIL_FINE = 200;
-/** tiền ra tù = chừng này phần tổng tài sản (ít nhất TYPHU_JAIL_FINE): càng giàu ra tù càng đắt */
-export const TYPHU_JAIL_RATE = 0.15;
-/** ngồi tối đa chừng này lượt, tới lượt kế tiếp bắt buộc trả tiền ra tù (thiếu thì tự chọn bán tài sản) */
+/** tiền ra tù = chừng này phần tiền mặt đang có (không có mức sàn), trả (hoặc dùng vé ra tù) mới được đổ */
+export const TYPHU_JAIL_RATE = 0.2;
+/** ngồi tối đa chừng này lượt, tới lượt kế tiếp bắt buộc trả tiền ra tù */
 export const TYPHU_JAIL_MAX = 3;
-/** vé ra tù (thẻ Cơ hội): mua bằng nửa tiền ra tù lúc mua (ít nhất chừng này), cất trong túi, dùng để ra tù miễn phí */
-export const TYPHU_JAIL_TICKET = TYPHU_JAIL_FINE / 2;
 export const TYPHU_MAX_HOUSES = 4; // 4 = khách sạn
 /** nhà ga chỉ nâng sao (không xây nhà): tối đa 3 sao, mỗi sao 100$ */
 export const TYPHU_STATION_MAX = 3;
@@ -250,14 +246,9 @@ export function pctOf(worth: number, rate: number, min = 0): number {
   return Math.max(min, round10(Math.max(0, worth) * rate));
 }
 
-/** tiền ra tù với tổng tài sản `worth`: 15% (ít nhất 200$) */
-export function jailFine(worth: number): number {
-  return pctOf(worth, TYPHU_JAIL_RATE, TYPHU_JAIL_FINE);
-}
-
-/** giá vé ra tù (thẻ Cơ hội): nửa tiền ra tù (ít nhất 100$) */
-export function jailTicketPrice(worth: number): number {
-  return Math.max(TYPHU_JAIL_TICKET, round10(jailFine(worth) / 2));
+/** tiền ra tù khi đang có `cash` tiền mặt: 20%, làm tròn hàng chục, không có mức sàn (nên không bao giờ quá số tiền đang có) */
+export function jailFine(cash: number): number {
+  return pctOf(cash, TYPHU_JAIL_RATE);
 }
 
 /** các mức cược Tài Xỉu với `cash` tiền mặt (bỏ trùng; không đủ tiền cược tối thiểu thì rỗng) */

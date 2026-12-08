@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TyPhuGame, TYPHU_CARDS, TYPHU_COMMUNITY_CARDS } from '../src/games/typhu';
 import type { EngineContext } from '../src/games/engine';
 import type { GameResult, TyPhuView } from '../../shared/src/types';
-import { TYPHU_BOARD, TYPHU_MOVE_STEP_MS, isTyPhuProperty, jailFine, jailTicketPrice, rentOf, typhuCellPos, stationRent, suggestSales } from '../../shared/src/typhu';
+import { TYPHU_BOARD, TYPHU_MOVE_STEP_MS, isTyPhuProperty, jailFine, rentOf, typhuCellPos, stationRent, suggestSales } from '../../shared/src/typhu';
 import { simulateThrow } from '../src/games/dice3d';
 import { DICE_DEFAULT_IMPULSE, DICE_FACES, DICE_FRAME_STRIDE, TRAY_HX, TRAY_HZ, sanitizeImpulse } from '../../shared/src/dice';
 import { smallDict } from './helpers';
@@ -107,23 +107,23 @@ describe('Cờ tỷ phú V2', () => {
   for (const c of TYPHU_CARDS) expect(!c.lossPct && !c.jail && !c.sue && (c.move ?? 0) >= 0).toBe(true);
   for (const c of TYPHU_COMMUNITY_CARDS) expect(!c.gainPct && !c.eachPct && !c.ownLand && (c.move ?? 0) <= 0).toBe(true);
  });
- it('Cơ hội: jail ticket costs half the jail fine, is kept in the pocket and frees you from jail', () => {
+ it('Cơ hội: the jail ticket is given for free right away, kept in the pocket and frees you from jail', () => {
   const {g,v,pl,settle}=make(['An','Bình'],[1,2,{card:6}]);pl(0).pos=4;
   g.action('p0',{type:'roll'});settle();
-  expect(v().card?.text).toContain('Vé ra tù');expect(v().step).toBe('ticket');
-  expect(g.action('p0',{type:'buy'}).ok).toBe(true);
-  expect(jailTicketPrice(1500)).toBe(120);expect(v().cash.p0).toBe(1500-120);expect(v().tickets?.p0).toBe(1);
+  expect(v().card?.text).toContain('Vé ra tù');
+  expect(v().cash.p0).toBe(1500);expect(v().tickets?.p0).toBe(1);
+  expect(v().log.some((l)=>l.text==='An nhận 1 vé ra tù 🎫')).toBe(true);
+  expect(g.action('p0',{type:'buy'}).ok).toBe(false);
   // lần sau vào tù: dùng vé ra ngay, không mất tiền, rồi đổ bình thường
   const b=make(['An','Bình'],[2,3]);b.pl(0).jail=0;b.pl(0).pos=10;(b.g as unknown as {tickets:Record<string,number>}).tickets.p0=1;
   expect(b.g.action('p0',{type:'roll'}).ok).toBe(false);
   expect(b.g.action('p0',{type:'useTicket'}).ok).toBe(true);
   expect(b.v().jail.p0).toBeUndefined();expect(b.v().tickets?.p0).toBe(0);expect(b.v().cash.p0).toBe(1500);expect(b.v().step).toBe('roll');
   expect(b.g.action('p0',{type:'roll'}).ok).toBe(true);b.settle();expect(b.v().pos.p0).toBe(15);
-  // bỏ qua thì không mất tiền; không đủ 100$ tiền mặt thì không được mời mua
-  const c=make(['An','Bình'],[1,2,{card:6}]);c.pl(0).pos=4;c.g.action('p0',{type:'roll'});c.settle();
-  expect(c.g.action('p0',{type:'skip'}).ok).toBe(true);expect(c.v().cash.p0).toBe(1500);expect(c.v().tickets?.p0).toBe(0);
-  const d=make(['An','Bình'],[1,2,{card:6}]);d.pl(0).pos=4;d.pl(0).cash=60;d.g.action('p0',{type:'roll'});d.settle();
-  expect(d.v().step).not.toBe('ticket');expect(d.v().cash.p0).toBe(60);
+  // hết sạch tiền mặt vẫn được vé; trúng lần nữa thì cất thêm vé
+  const d=make(['An','Bình'],[1,2,{card:6}]);d.pl(0).pos=4;d.pl(0).cash=0;(d.g as unknown as {tickets:Record<string,number>}).tickets.p0=1;
+  d.g.action('p0',{type:'roll'});d.settle();
+  expect(d.v().cash.p0).toBe(0);expect(d.v().tickets?.p0).toBe(2);
  });
  it('Cơ hội: walks to your nearest own land to upgrade it', () => {
   const {g,v,pl,own,settle}=make(['An','Bình'],[1,2,{card:7}]);pl(0).pos=4;own([11],'p0');
@@ -161,28 +161,28 @@ describe('Cờ tỷ phú V2', () => {
   expect(c.v().bankrupt).toEqual(['p0']);expect(c.finished[0].winnerId).toBe('p1');expect(c.v().owners[1]).toBeUndefined();
   const d=make(['An','Bình']);d.own([5,15],'p1');d.g.action('p0',{type:'end'});expect(d.finished[0].winnerId).toBe('p1');
  });
- it('jail: must pay 15% of assets, at least 200$ (or use a ticket) before rolling; may stay up to 3 turns, then must pay (selling if needed)', () => {
+ it('jail: must pay 20% of cash on hand, no minimum (or use a ticket) before rolling; may stay up to 3 turns, then must pay', () => {
   const a=make(['An','Bình'],[1,2]);a.pl(0).jail=0;a.pl(0).pos=10;
   expect(a.g.action('p0',{type:'roll'}).ok).toBe(false);
   expect(a.g.action('p0',{type:'stayJail'}).ok).toBe(true);
   expect(a.v().jail.p0).toBe(1);expect(a.v().pos.p0).toBe(10);expect(a.v().movement).toBeNull();
   vi.advanceTimersByTime(WAIT);expect(a.v().currentPlayerId).toBe('p1');
-  // trả 15% tài sản (1.500$ -> 230$) rồi mới đổ
-  const b=make(['An','Bình'],[1,1]);b.pl(0).jail=1;b.pl(0).pos=10;
-  expect(jailFine(1500)).toBe(230);expect(b.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(b.v().cash.p0).toBe(1270);expect(b.v().jail.p0).toBeUndefined();
+  // trả 20% tiền mặt (1.500$ -> 300$) rồi mới đổ; nhà đất không tính
+  const b=make(['An','Bình'],[1,1]);b.pl(0).jail=1;b.pl(0).pos=10;b.own([39],'p0');(b.g as unknown as {houses:Record<number,number>}).houses[39]=4;
+  expect(jailFine(1500)).toBe(300);expect(b.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(b.v().cash.p0).toBe(1200);expect(b.v().jail.p0).toBeUndefined();
   expect(b.g.action('p0',{type:'roll'}).ok).toBe(true);b.settle();expect(b.v().pos.p0).toBe(12);expect(b.v().step).toBe('court');
   // đã ngồi đủ 3 lượt: tới lượt là bắt buộc trả (không cho ở lại nữa)
   const c=make(['An','Bình']);c.pl(0).jail=0;c.pl(1).jail=3;c.pl(1).pos=10;
   c.g.action('p0',{type:'stayJail'});vi.advanceTimersByTime(WAIT);
-  expect(c.v().currentPlayerId).toBe('p1');expect(c.v().jail.p1).toBeUndefined();expect(c.v().cash.p1).toBe(1270);expect(c.v().step).toBe('roll');
+  expect(c.v().currentPlayerId).toBe('p1');expect(c.v().jail.p1).toBeUndefined();expect(c.v().cash.p1).toBe(1200);expect(c.v().step).toBe('roll');
   expect(c.g.action('p1',{type:'stayJail'}).ok).toBe(false);
-  // không đủ tiền: tự chọn bán tài sản tới khi đủ (nghèo thì mức sàn 200$) rồi mới được đi
+  // nghèo thì trả ít: không có mức sàn nên không bao giờ phải bán nhà đất để ra tù
   const d=make(['An','Bình']);d.pl(0).jail=0;d.pl(1).jail=3;d.pl(1).cash=150;d.own([1,3],'p1');
   d.g.action('p0',{type:'stayJail'});vi.advanceTimersByTime(WAIT);
-  expect(d.v().step).toBe('debt');expect(d.v().debt).toMatchObject({amount:200,to:null});
-  expect(d.g.action('p1',{type:'sell',cell:1}).ok).toBe(true);expect(d.v().step).toBe('debt');
-  expect(d.g.action('p1',{type:'sell',cell:3}).ok).toBe(true);
-  expect(d.v().step).toBe('roll');expect(d.v().cash.p1).toBe(150+48+48-200);expect(d.v().jail.p1).toBeUndefined();
+  expect(d.v().step).toBe('roll');expect(d.v().cash.p1).toBe(150-30);expect(d.v().jail.p1).toBeUndefined();
+  expect(d.v().owners[1]).toBe('p1');expect(d.v().owners[3]).toBe('p1');
+  expect(jailFine(0)).toBe(0);expect(jailFine(40)).toBe(10);
+  for (let cash=0;cash<=2000;cash++) expect(jailFine(cash)).toBeLessThanOrEqual(cash);
   // treo máy khi ở tù: coi như ở lại
   for (const x of [a,b,c,d]) x.g.dispose(); // các bàn trên dùng chung đồng hồ giả
   const e=make(['An','Bình'],[1,2]);e.pl(1).jail=0;e.pl(1).pos=10;e.g.action('p0',{type:'roll'});e.settle();e.g.action('p0',{type:'skip'});
@@ -228,36 +228,24 @@ describe('Cờ tỷ phú V2', () => {
   d.settle();
   expect(d.v().pos.p0).toBe(3);
  });
- it('allows selling houses or properties to pay jail fine, buy land, or upgrade houses when cash is short', () => {
-  // 1. Trong tù không đủ 200$ tiền mặt nhưng có nhà/đất: tự chọn bán rồi mới trả được
+ it('allows selling houses or properties to buy land or upgrade houses when cash is short; jail never needs selling', () => {
+  // 1. Gợi ý bán: bán ô rẻ trước cho đủ số cần
   const a = make(['An', 'Bình']);
-  a.pl(0).jail = 0;
   a.pl(0).cash = 120;
   a.own([1, 11], 'p0'); // ô 1 (Cà Mau, giá 60 -> bán được 48), ô 11 (Quy Nhơn, giá 140 -> bán được 112)
-  const suggestedJail = suggestSales('p0', 200, 120, a.v().owners, a.v().houses);
-  expect(suggestedJail[0]).toMatchObject({ cell: 1, kind: 'property', refund: 48, suggested: true });
-  // không tự bán: phải tự chọn bán trước rồi mới nộp được
-  expect(a.g.action('p0', { type: 'payJail' }).ok).toBe(false);
-  expect(a.v().owners[1]).toBe('p0');
-  expect(a.g.action('p0', { type: 'sell', cell: 1 }).ok).toBe(true);
-  expect(a.g.action('p0', { type: 'payJail' }).ok).toBe(false); // 168 < 200
-  expect(a.g.action('p0', { type: 'sell', cell: 11 }).ok).toBe(true);
-  expect(a.g.action('p0', { type: 'payJail' }).ok).toBe(true);
-  expect(a.v().jail.p0).toBeUndefined();
-  expect(a.v().owners[1]).toBeUndefined();
-  expect(a.v().cash.p0).toBe(80); // 120 + 48 + 112 - 200
+  const suggested = suggestSales('p0', 200, 120, a.v().owners, a.v().houses);
+  expect(suggested[0]).toMatchObject({ cell: 1, kind: 'property', refund: 48, suggested: true });
 
-  // 2. Trong tù: chủ động chọn bán ô 11 (Quy Nhơn +112$) thay vì ô đề xuất, rồi trả tiền ra tù
+  // 2. Trong tù ít tiền mặt: trả 20% số đang có, không phải bán gì
   const b = make(['An', 'Bình']);
   b.pl(0).jail = 0;
   b.pl(0).cash = 140;
   b.own([1, 11], 'p0');
-  expect(b.g.action('p0', { type: 'sell', cell: 11 }).ok).toBe(true);
-  expect(b.v().cash.p0).toBe(252);
-  expect(b.v().owners[11]).toBeUndefined();
   expect(b.g.action('p0', { type: 'payJail' }).ok).toBe(true);
-  expect(b.v().cash.p0).toBe(52);
+  expect(b.v().cash.p0).toBe(140 - 30);
+  expect(b.v().jail.p0).toBeUndefined();
   expect(b.v().owners[1]).toBe('p0');
+  expect(b.v().owners[11]).toBe('p0');
 
   // 3. Dừng ở đất trống không đủ tiền mặt nhưng có tài sản bán đủ: vẫn hiện bước 'buy' và cho bán để mua
   const c = make(['An', 'Bình'], [1, 2]); // tới ô 3 (Bạc Liêu, giá 60)

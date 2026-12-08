@@ -86,7 +86,7 @@ async function probe(p, tag) {
 }
 
 
-const INTEREST = ['roll-btn', 'buy-btn', 'build-btn', 'skip-btn', 'stay-jail', 'pay-jail', 'use-ticket', 'open-sell', 'sell-picker', 'jail-card', 'ticket-card', 'upgrade-card', 'end-confirm', 'sell-lot'];
+const INTEREST = ['roll-btn', 'buy-btn', 'build-btn', 'skip-btn', 'stay-jail', 'pay-jail', 'use-ticket', 'open-sell', 'sell-picker', 'jail-card', 'portal-picker', 'portal-go', 'upgrade-card', 'end-confirm', 'sell-lot'];
 const sig = (p) => p.page.evaluate((ids) => ids.filter((i) => document.querySelector(`[data-testid="${i}"]`)).join('+'), INTEREST);
 async function step(p) {
   for (const id of ['buy-btn', 'build-btn', 'pay-jail', 'roll-btn', 'skip-btn', 'stay-jail']) {

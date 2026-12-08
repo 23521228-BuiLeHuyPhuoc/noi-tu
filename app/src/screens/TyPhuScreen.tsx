@@ -3,12 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PLAYER_COLORS, type RoomState, type TyPhuView } from '../../../shared/src/types';
 import {
-  TYPHU_BOARD, TYPHU_GROUPS, TYPHU_JAIL, TYPHU_JAIL_FINE, TYPHU_JAIL_MAX, TYPHU_STATION_MAX,
+  TYPHU_BOARD, TYPHU_GROUPS, TYPHU_JAIL, TYPHU_JAIL_MAX, TYPHU_STATION_MAX,
   TYPHU_STATION_UPGRADE, isTyPhuProperty, stationRent, maxLevelOf, upgradeCostOf, sellValueOf, courtStake, TYPHU_COURT_RATE,
   TYPHU_SELL_RATE, resaleOf,
   TYPHU_HOUSE_MULT, TYPHU_MAX_HOUSES, groupCells, rentOf, liquidValueOf, suggestSales,
   TYPHU_BANK_MIN, TYPHU_BANK_PCT, assetValueOf, bankInterest, baseRentAt, casinoBets, rentMultOf, startBonus, taxDue, tollDue,
-  visitFee, typhuCardReadMs, jailFine, jailTicketPrice, TYPHU_JAIL_RATE, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf,
+  visitFee, typhuCardReadMs, jailFine, TYPHU_JAIL_RATE, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf,
 } from '../../../shared/src/typhu';
 import type { Game } from '../useGame';
 import { actionText } from '../messages';
@@ -90,6 +90,11 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const [sellOpen, setSellOpen] = useState(false);
   const [sellFocus, setSellFocus] = useState<number | null>(null);
   const [sellKey, setSellKey] = useState('');
+  // Cổng dịch chuyển: chiếu sáng ô đang chọn trên bàn, chạm ô khác để đổi chỗ đáp
+  const [portalFocus, setPortalFocus] = useState<number | null>(null);
+  // ô bàn cờ được memo nên giữ nguyên 1 hàm onPress, đổi việc nó làm qua ref (xem ô / chọn chỗ đáp)
+  const cellPressRef = useRef<(i: number) => void>(setDetail);
+  const onCellPress = useMemo(() => (i: number) => cellPressRef.current(i), []);
   const [throwAt, setThrowAt] = useState<string | null>(null);
   const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -355,7 +360,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
         }
       } else if (l.kind === 'card') {
         const text = g.card?.text ?? l.text;
-        // thẻ vé ra tù: số tiền trên thẻ là giá vé (mua hay không là tuỳ), không phải tiền nhận
+        // thẻ vé ra tù: nhận vé chứ không nhận tiền
         const parsed = /vé ra tù/i.test(text) ? 0 : parseXu(text) ?? 0;
         const netWho = (deltas[who] ?? 0) - (startGains[who] ?? 0);
         // Cơ hội luôn tốt, Rủi ro luôn xấu: biết ngay từ loại thẻ
@@ -521,6 +526,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
     setSellKey(turnKey);
     if (sellOpen) setSellOpen(false);
     if (sellFocus !== null) setSellFocus(null);
+    if (portalFocus !== null) setPortalFocus(null);
   }
   const myCash = g.cash[me] ?? 0;
   const sellList = TYPHU_BOARD.flatMap((_, i) => (canSellCell(i) ? [i] : []));
@@ -531,21 +537,26 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
     : sellFocus === null ? (firstPick !== undefined && sellList.includes(firstPick) ? firstPick : sellList[0])
     : sellList.includes(sellFocus) ? sellFocus
     : sellList.find((i) => i > sellFocus) ?? sellList[0];
+  // Cổng dịch chuyển: chọn chỗ đáp ngay trên bàn; lần đầu chiếu sáng ô có lợi nhất
+  const portalCells = !moving && myTurn && g.step === 'portal' && g.portal && g.portal.cells.length > 0 ? g.portal.cells : null;
+  const portalCell = !portalCells ? null
+    : portalFocus !== null && portalCells.includes(portalFocus) ? portalFocus
+    : portalCells.reduce((best, i) => (portalRowOf(g, me, i).rank > portalRowOf(g, me, best).rank ? i : best), portalCells[0]);
+  cellPressRef.current = portalCells
+    ? (i) => { if (portalCells.includes(i)) { play('pop'); setPortalFocus(i); } }
+    : setDetail;
   const sellNeed = g.step === 'debt' && g.debt ? g.debt.amount - myCash
     : g.step === 'buy' && pending && isTyPhuProperty(pending) ? pending.price - myCash
     : g.step === 'upgrade' && g.pendingBuy !== null ? upgradeCostOf(g.pendingBuy) - myCash
     : g.step === 'buyout' && g.buyoutOffer ? g.buyoutOffer.price - myCash
-    : g.step === 'roll' && inJail ? jailFine(worthOf(g, me)) - myCash
     : null;
   const curName = g.currentPlayerId ? nameOf(g.currentPlayerId) : '';
   const status = diceAnimating ? `${g.currentPlayerId ? nameOf(g.currentPlayerId) : 'Người chơi'} đang đổ xúc xắc…`
     : moving ? `${nameOf(movement!.playerId)} đang di chuyển từng ô…` : myTurn
     ? g.step === 'roll'
       ? inJail
-        ? `Bạn đang ở tù: trả ${fmt(jailFine(worthOf(g, me)))}$ / dùng vé để đổ, hoặc ở lại`
+        ? `Bạn đang ở tù: trả ${fmt(jailFine(myCash))}$ / dùng vé để đổ, hoặc ở lại`
         : 'Tới lượt bạn, đổ xúc xắc'
-      : g.step === 'ticket'
-        ? `Mua vé ra tù giá ${fmt(jailTicketPrice(worthOf(g, me)))}$`
       : g.step === 'buy'
         ? pending && isTyPhuProperty(pending) ? `Mua ${pending.name} giá ${fmt(pending.price)}$` : 'Mua miếng đất này'
         : g.step === 'upgrade'
@@ -563,11 +574,10 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
           : g.step === 'court'
             ? 'Tòa án: chọn người để kiện'
           : g.step === 'portal'
-            ? 'Cổng dịch chuyển: chọn ô để bay tới'
+            ? 'Cổng dịch chuyển: chạm ô trên bàn để chọn chỗ đáp'
             : 'Chờ chút…'
     : g.step === 'debt' ? `${curName} thiếu tiền, đang bán nhà đất…`
     : g.step === 'buyout' ? `${curName} đang cân nhắc thâu tóm đất`
-    : g.step === 'ticket' ? `${curName} đang tính mua vé ra tù`
     : g.step === 'casino' ? `${curName} đang cân kèo Tài Xỉu 🎲`
     : g.step === 'festival' ? `${curName} đang chọn chỗ mở lễ hội 🎆`
     : g.step === 'court' ? `${curName} đang chọn người để kiện ⚖️`
@@ -675,7 +685,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
                 here={g.pendingBuy === i}
                 isTrail={activeMovementState?.trail.has(i) ?? false}
                 isStepTarget={activeMovementState?.stepCell === i}
-                onPress={setDetail}
+                onPress={onCellPress}
                 boost={viewMode === 'tilt' && geo.side[i] === 'bottom' ? 1.3 : 1}
                 layoutKey={layoutKey}
                 rentTxt={rentLabelOf(g, i, me)}
@@ -818,6 +828,10 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
           {focusCell !== null && !activeAnn && detail === null && (
             <SellSpotlight rect={geo.rect[focusCell]} W={boardW - 4} H={boardH - 4} />
           )}
+          {/* Cổng dịch chuyển: tối cả bàn, chỉ sáng ô đang chọn để đáp */}
+          {portalCell !== null && !activeAnn && detail === null && (
+            <SellSpotlight rect={geo.rect[portalCell]} W={boardW - 4} H={boardH - 4} testID="portal-focus" color="#22D3EE" />
+          )}
         </View>
 
         {/* bán tài sản từng lô: bảng nhỏ nằm giữa bàn (không che ô đang hỏi bán) */}
@@ -834,7 +848,9 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
             onSell={(opt) => { setSellFocus(focusCell); void act({ type: 'sell', cell: focusCell, ...opt }); }}
             onClose={g.step === 'debt' ? undefined : () => setSellOpen(false)}
           />
-        ) : myTurn && !moving && !activeAnn && detail === null && (g.step === 'buy' || g.step === 'upgrade' || g.step === 'buyout' || g.step === 'ticket' || g.step === 'casino' || g.step === 'festival' || g.step === 'pick' || g.step === 'court' || g.step === 'portal' || (g.step === 'roll' && inJail)) && (
+        ) : portalCell !== null && portalCells && !activeAnn && detail === null ? (
+          <PortalPicker g={g} me={me} cell={portalCell} list={portalCells} onFocus={setPortalFocus} onAct={(a) => void act(a)} />
+        ) : myTurn && !moving && !activeAnn && detail === null && (g.step === 'buy' || g.step === 'upgrade' || g.step === 'buyout' || g.step === 'casino' || g.step === 'festival' || g.step === 'pick' || g.step === 'court' || (g.step === 'roll' && inJail)) && (
           /* bảng thông tin nổi khi tới ô mua được, được nâng cấp, đang ở tù, rút được vé ra tù (không nghiêng theo bàn) */
           <DecisionCard
             onPoke={g.order.filter((id) => id !== me && room.players.some((x) => x.id === id)).length > 0 ? () => setPokeOpen(true) : undefined}
@@ -945,7 +961,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
           ) : (
             <T style={{ color: C.muted }}>
               {d.kind === 'start' && `Đi vượt qua ô này được 500$ × (tài sản trung bình cả bàn ÷ tài sản của bạn), từ 100$ tới 2.000$: càng nghèo càng được nhiều, càng giàu càng ít.${myStart !== null ? ` Bạn đi qua lúc này nhận ${fmt(myStart)}$.` : ''} Dừng đúng ô này thì không được đồng nào.`}
-              {d.kind === 'jail' && `Bị giam: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% tổng tài sản (ít nhất ${fmt(TYPHU_JAIL_FINE)}$${g.order.includes(me) ? `, bạn lúc này ${fmt(jailFine(worthOf(g, me)))}$` : ''}; hoặc dùng vé ra tù) mới được đổ xúc xắc. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt, hết lượt thì bắt buộc trả (thiếu thì tự chọn bán tài sản). Đang ngồi tù thì đất của mình không thu được tiền thuê. Chỉ đi ngang qua thì không sao.`}
+              {d.kind === 'jail' && `Bị giam: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% số tiền mặt đang có${g.order.includes(me) ? ` (bạn lúc này ${fmt(jailFine(g.cash[me] ?? 0))}$)` : ''}, hoặc dùng vé ra tù, mới được đổ xúc xắc. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt, hết lượt thì bắt buộc trả. Đang ngồi tù thì đất của mình không thu được tiền thuê. Chỉ đi ngang qua thì không sao.`}
               {d.kind === 'airport' && (
                 `Dừng ở đây là lên máy bay bay thẳng tới ô đang mở chuyến hiện tại: «${
                   g.airportDest !== undefined && TYPHU_BOARD[g.airportDest] ? TYPHU_BOARD[g.airportDest].name : 'ngẫu nhiên'
@@ -953,7 +969,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
               )}
               {d.kind === 'gotojail' && 'Dừng ở đây là vào tù ngay.'}
               {d.kind === 'community' && 'Rút thẻ Rủi ro, luôn xấu, thường mất 20-30% tổng tài sản (càng giàu càng đau): giam xe, viện phí, đa cấp, hack tài khoản, cướp giật 40% tiền mặt, sửa nhà (mỗi cấp nhà 4%), bão / động đất sập nhà, giải tỏa đất, bị người nghèo nhất thâu tóm đất, khao cả bàn, đâm xe sang phải đền người giàu nhất, đổi tiền mặt với người nghèo nhất, kẹt xe mất lượt, xui tận mạng (lần tới trả thuê x2); hoặc cho người nghèo nhất 50% tiền mặt, vào tù, lùi 3-5 ô, lên Cục thuế, tới Trạm BOT.'}
-              {d.kind === 'chance' && `Rút thẻ Cơ hội, luôn tốt, thường được 20-35% tổng tài sản: trúng số, mừng sinh nhật, cổ phiếu tăng trần +40% tiền mặt, thừa kế đất trống, Thần tài nâng 1 đất lên khách sạn, cấp phép xây (mọi nhà lên 1 cấp), Xe ủi san nhà đối thủ, thu mua cưỡng chế đất đối thủ, Robin Hood cướp người giàu nhất, Lệnh truy nã tống người giàu nhất vào tù, Đổi đời đổi tiền mặt, thêm lượt, thu tiền thuê gấp đôi, Bùa hộ mệnh, bay tới Ngân hàng, về thẳng Xuất phát, hoặc mua vé ra tù nửa giá.`}
+              {d.kind === 'chance' && `Rút thẻ Cơ hội, luôn tốt, thường được 20-35% tổng tài sản: trúng số, mừng sinh nhật, cổ phiếu tăng trần +40% tiền mặt, thừa kế đất trống, Thần tài nâng 1 đất lên khách sạn, cấp phép xây (mọi nhà lên 1 cấp), Xe ủi san nhà đối thủ, thu mua cưỡng chế đất đối thủ, Robin Hood cướp người giàu nhất, Lệnh truy nã tống người giàu nhất vào tù, Đổi đời đổi tiền mặt, thêm lượt, thu tiền thuê gấp đôi, Bùa hộ mệnh, bay tới Ngân hàng, về thẳng Xuất phát, hoặc nhận ngay vé ra tù.`}
               {d.kind === 'jail' && `Ghé thăm khi có người đang ngồi tù: mất 20% tổng tài sản tiền thăm nuôi, chia đều cho những người đang ở tù.${g.order.includes(me) ? ` Bạn mà ghé lúc này mất ${fmt(visitFee(worthOf(g, me)))}$.` : ''}`}
               {d.kind === 'tax' && (d.rate
                 ? `Thuế lũy tiến: nộp ${Math.round(d.rate * 100)}% phần tài sản tới ${fmt(d.bracket ?? 0)}$ và ${Math.round((d.topRate ?? d.rate) * 100)}% phần vượt (tiền mặt + giá đất + nhà), ít nhất ${fmt(d.amount)}$. Càng giàu càng đóng đau.${g.order.includes(me) ? ` Bạn mà dừng lúc này sẽ nộp ${fmt(taxDue(detail, (g.cash[me] ?? 0) + assetValueOf(me, g.owners, g.houses)))}$.` : ''}`
@@ -1037,7 +1053,7 @@ const RULES = [
   'Cổng dịch chuyển 🌀: chọn 1 ô bất kỳ (trừ Ngân hàng) để bay tới ngay, miễn phí, rồi xử lý ô đó (mua đất, nâng nhà, rút thẻ, trả thuê…). Không tính qua Xuất phát; không thích thì đứng yên.',
   'Tiền thưởng / phạt của thẻ, thuế, BOT, thăm tù, ngân hàng đều tính theo % TỔNG TÀI SẢN (tiền mặt + đất + nhà): càng giàu càng nhiều.',
   'Bàn cờ: mỗi ván các ô đất được xáo chỗ, xen kẽ một ô rẻ một ô đắt (ô đặc biệt như Xuất phát, Nhà tù, Cơ hội, Ga, Tòa án... giữ nguyên chỗ). Màu ô vẫn theo vị trí như cũ: mấy ô liền nhau cùng màu là một bộ, có đủ bộ thì tiền thuê x2. Giá nhà đi theo đất (đất đắt thì nhà đắt).',
-  `Cơ hội: thẻ luôn tốt, thường được 20-35% tài sản (trúng số, sinh nhật, cổ phiếu +40% tiền mặt, thừa kế đất trống, Thần tài 🏨 nâng 1 đất lên khách sạn, cấp phép xây 🏗️ mọi nhà lên 1 cấp, Xe ủi 🚜 san sạch nhà 1 ô đối thủ, thu mua cưỡng chế 🏠 đất đối thủ, Robin Hood cướp người giàu nhất, Lệnh truy nã 🚨 tống người giàu nhất vào tù, Đổi đời đổi tiền mặt, thêm lượt 🎲, thu tiền thuê gấp đôi 💰, Bùa hộ mệnh 🛡️, bay tới Ngân hàng, về thẳng Xuất phát, vé ra tù nửa giá). Rủi ro: thẻ luôn xấu, thường mất 20-30% tài sản (giam xe, viện phí, đa cấp, hack, cướp giật 40% tiền mặt, sửa nhà 🔧, bão / động đất sập nhà, giải tỏa 🚧, bị thâu tóm đất 🦈, khao cả bàn, đâm xe sang đền người giàu nhất, đổi tiền với người nghèo nhất, kẹt xe 🚗 mất lượt, xui tận mạng 😵 trả thuê x2; hoặc từ thiện 50% tiền mặt, vào tù, lùi, lên Cục thuế, tới Trạm BOT). Thẻ dài nằm trên bàn lâu hơn cho kịp đọc.`,
+  `Cơ hội: thẻ luôn tốt, thường được 20-35% tài sản (trúng số, sinh nhật, cổ phiếu +40% tiền mặt, thừa kế đất trống, Thần tài 🏨 nâng 1 đất lên khách sạn, cấp phép xây 🏗️ mọi nhà lên 1 cấp, Xe ủi 🚜 san sạch nhà 1 ô đối thủ, thu mua cưỡng chế 🏠 đất đối thủ, Robin Hood cướp người giàu nhất, Lệnh truy nã 🚨 tống người giàu nhất vào tù, Đổi đời đổi tiền mặt, thêm lượt 🎲, thu tiền thuê gấp đôi 💰, Bùa hộ mệnh 🛡️, bay tới Ngân hàng, về thẳng Xuất phát, vé ra tù miễn phí). Rủi ro: thẻ luôn xấu, thường mất 20-30% tài sản (giam xe, viện phí, đa cấp, hack, cướp giật 40% tiền mặt, sửa nhà 🔧, bão / động đất sập nhà, giải tỏa 🚧, bị thâu tóm đất 🦈, khao cả bàn, đâm xe sang đền người giàu nhất, đổi tiền với người nghèo nhất, kẹt xe 🚗 mất lượt, xui tận mạng 😵 trả thuê x2; hoặc từ thiện 50% tiền mặt, vào tù, lùi, lên Cục thuế, tới Trạm BOT). Thẻ dài nằm trên bàn lâu hơn cho kịp đọc.`,
   'Thuế lũy tiến: 20% tài sản tới 3.000$ + 30% phần vượt, ít nhất 100$.',
   `Trạm BOT: đi ngang qua mất 2% tài sản (ít nhất 30$), dừng ngay tại trạm bị phạt 20% (ít nhất 150$). Ngân hàng: trúng lãi ngẫu nhiên ${TYPHU_BANK_PCT[0]}-${TYPHU_BANK_PCT[1]}% tổng tài sản.`,
   'Sòng bạc: cược 10% / 30% tiền mặt hoặc tất tay vào Tài (11-17) hay Xỉu (4-10) với 3 xúc xắc. Đúng cửa ăn 1 đền 1; ra bộ ba (bão) nhà cái ăn hết.',
@@ -1045,7 +1061,7 @@ const RULES = [
   'Ô đã có chủ không hiện giá mua nữa. Đất người khác hiện số đỏ là tiền thuê bạn sẽ mất khi dừng vào (đã tính lễ hội); đất của bạn không hiện số. Bán lại ngân hàng thì hiện giá như cũ.',
   'Lễ hội: chọn 1 đất của mình mở lễ hội, ai vào đó trả tiền thuê x2 tới khi có lễ hội mới. Bán / mất ô đó thì lễ hội tàn.',
   'Sân bay: máy bay đưa bạn tới một ô ngẫu nhiên. Bay thì không tính qua Xuất phát.',
-  `Vào tù: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% tổng tài sản, ít nhất ${TYPHU_JAIL_FINE}$ (hoặc dùng vé ra tù, mua bằng nửa số đó) mới được đổ. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt; hết lượt bắt buộc trả, thiếu tiền thì tự chọn bán tài sản. Đang ở tù thì đất của mình không thu được tiền thuê.`,
+  `Vào tù: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% số tiền mặt đang có (hoặc dùng vé ra tù, trúng thẻ Cơ hội là được vé luôn) mới được đổ. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt; hết lượt bắt buộc trả. Đang ở tù thì đất của mình không thu được tiền thuê.`,
   `Thiếu tiền: bảng bán hiện từng lô một (ô đó được chiếu sáng trên bàn). Chọn bán 1 nhà, 2 nhà… hoặc bán cả lô (đất + nhà); "Bỏ qua" để xem lô tiếp theo. Mọi thứ bán được ${Math.round(TYPHU_SELL_RATE * 100)}% giá mua. Chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá 60 giây thì hệ thống bán giúp.`,
   'Không có thắng nhanh: chỉ người cuối cùng còn trụ lại mới thắng.',
   'Nút x1/x2/x3 chỉnh tốc độ cho cả bàn. Chủ phòng có thể Tổng kết sớm: xếp theo tổng tài sản.',
@@ -1057,7 +1073,7 @@ const money = (n: number) => n.toLocaleString('vi-VN');
  * Phủ tối cả bàn, chỉ chừa sáng đúng ô đang chọn bán + viền vàng nhấp nháy (vẽ trong bàn nên nghiêng theo bàn),
  * để người chơi nhìn rõ lô đất / ngôi nhà nào đang được hỏi bán.
  */
-function SellSpotlight({ rect, W, H }: { rect: Rect; W: number; H: number }) {
+function SellSpotlight({ rect, W, H, testID = 'sell-focus', color = C.gold }: { rect: Rect; W: number; H: number; testID?: string; color?: string }) {
   const dim = 'rgba(31, 27, 22, 0.58)';
   const pad = 3;
   const x = Math.max(0, rect.x - pad);
@@ -1071,10 +1087,10 @@ function SellSpotlight({ rect, W, H }: { rect: Rect; W: number; H: number }) {
       <View style={{ position: 'absolute', left: 0, top: y, width: x, height: h, backgroundColor: dim }} />
       <View style={{ position: 'absolute', left: x + w, top: y, width: Math.max(0, W - x - w), height: h, backgroundColor: dim }} />
       <View
-        testID="sell-focus"
+        testID={testID}
         style={{
           position: 'absolute', left: x, top: y, width: w, height: h, borderRadius: 6, borderWidth: 2.5,
-          borderColor: C.gold,
+          borderColor: color,
         }}
       />
     </View>
@@ -1094,6 +1110,113 @@ function SellOpt(p: { testID: string; label: string; sub?: string; amount: numbe
       <T numberOfLines={1} style={[dc.optTxt, p.tone === 'lot' && { color: '#FFFFFF' }]}>{p.label}</T>
       <T numberOfLines={1} style={[dc.optAmt, p.tone === 'lot' && { color: C.goldSoft }]}>+{money(p.amount)}${p.sub ? <T style={[dc.optSub, p.tone === 'lot' && { color: '#FEE2E2' }]}> · {p.sub}</T> : null}</T>
     </Pressable>
+  );
+}
+
+/** Cổng dịch chuyển: chữ tóm tắt chuyện sẽ xảy ra khi đáp xuống ô `i`, kèm điểm gợi ý (ô có lợi điểm cao) */
+function portalRowOf(g: TyPhuView, me: string, i: number): { label: string; tone: 'plus' | 'minus' | null; rank: number } {
+  const cash = g.cash[me] ?? 0;
+  const worth = worthOf(g, me);
+  const c = TYPHU_BOARD[i];
+  if (isTyPhuProperty(c)) {
+    const owner = g.owners[i];
+    if (!owner) return cash >= c.price ? { label: `mua đất ${money(c.price)}$`, tone: 'plus', rank: 3000 + c.price } : { label: `đất trống ${money(c.price)}$ (chưa đủ tiền)`, tone: null, rank: 900 };
+    if (owner === me) {
+      const cost = upgradeCostOf(i);
+      return (g.houses[i] ?? 0) < maxLevelOf(i) && cash >= cost
+        ? { label: `nâng cấp -${money(cost)}$`, tone: 'plus', rank: 2500 + cost }
+        : { label: 'đất của bạn', tone: null, rank: 900 };
+    }
+    const rent = rentLabelOf(g, i, me) ?? '';
+    return rent === '0$' ? { label: 'chủ đang ở tù, miễn thuê', tone: null, rank: 950 } : { label: `trả thuê -${rent}`, tone: 'minus', rank: 500 - baseRentAt(i, g.owners, g.houses) };
+  }
+  switch (c.kind) {
+    case 'chance': return { label: 'rút thẻ Cơ hội', tone: 'plus', rank: 2400 };
+    case 'festival': return { label: 'mở lễ hội x2', tone: 'plus', rank: Object.values(g.owners).includes(me) ? 2300 : 800 };
+    case 'court': return { label: 'kiện người khác', tone: null, rank: 2200 };
+    case 'casino': return { label: 'chơi Tài Xỉu', tone: null, rank: 2100 };
+    case 'airport': return { label: `bay tiếp tới ${g.airportDest !== undefined && TYPHU_BOARD[g.airportDest] ? TYPHU_BOARD[g.airportDest].name : '?'}`, tone: null, rank: 2000 };
+    case 'start': return { label: 'không được tiền', tone: null, rank: 1000 };
+    case 'jail': {
+      const inmates = g.order.filter((id) => id !== me && id in g.jail && !g.bankrupt.includes(id)).length;
+      return inmates > 0 ? { label: `thăm tù -${money(visitFee(worth))}$`, tone: 'minus', rank: -visitFee(worth) } : { label: 'ghé thăm tù', tone: null, rank: 1000 };
+    }
+    case 'community': return { label: 'rút thẻ Rủi ro', tone: 'minus', rank: -200 };
+    case 'tax': return { label: `nộp thuế -${money(taxDue(i, worth))}$`, tone: 'minus', rank: -taxDue(i, worth) };
+    case 'toll': return { label: `phạt BOT -${money(tollDue(i, worth, true))}$`, tone: 'minus', rank: -tollDue(i, worth, true) };
+    case 'gotojail': return { label: 'vào tù!', tone: 'minus', rank: -5000 };
+    default: return { label: '', tone: null, rank: 0 };
+  }
+}
+
+/**
+ * Cổng dịch chuyển kiểu chọn trên bàn (như bảng bán tài sản): ô đang chọn được chiếu sáng,
+ * chạm ô khác trên bàn hoặc bấm mũi tên để đổi, bảng nhỏ giữa bàn nói đáp xuống đó sẽ ra sao.
+ */
+function PortalPicker(p: {
+  g: TyPhuView;
+  me: string;
+  cell: number;
+  list: number[];
+  onFocus: (cell: number) => void;
+  onAct: (a: Parameters<Game['act']>[0]) => void;
+}) {
+  const { g, cell, list } = p;
+  const c = TYPHU_BOARD[cell];
+  const idx = Math.max(0, list.indexOf(cell));
+  const row = portalRowOf(g, p.me, cell);
+  const color = c.kind === 'land' ? TYPHU_GROUPS[c.group].color : '#0E7490';
+  const go = (d: number) => { play('pop'); p.onFocus(list[(idx + d + list.length) % list.length]); };
+  return (
+    <View style={dc.pickWrap} pointerEvents="box-none">
+      <View testID="portal-picker" style={[dc.pick, sticker(3)]}>
+        <View style={[dc.pickHead, { backgroundColor: color }]}>
+          <T style={dc.headSub}>🌀 Cổng dịch chuyển · chọn chỗ đáp</T>
+          <T testID="portal-picker-name" numberOfLines={1} style={dc.pickName}>{c.name}</T>
+        </View>
+        <View style={dc.pickBody}>
+          {row.label ? (
+            <T
+              testID="portal-picker-effect"
+              style={[dc.portalFx, row.tone === 'plus' && { color: C.jadeDeep }, row.tone === 'minus' && { color: C.danger }]}
+            >
+              Đáp xuống: {row.label}
+            </T>
+          ) : null}
+          <T style={[dc.pickInfo, { textAlign: 'center' }]}>Chạm vào ô bất kỳ trên bàn (trừ Ngân hàng) để đổi chỗ đáp. Bay miễn phí, không tính qua Xuất phát.</T>
+          <Button
+            testID="portal-go"
+            small
+            variant="jade"
+            title="Đáp xuống đây"
+            onPress={() => { play('pop'); p.onAct({ type: 'tp_portal', cell }); }}
+          />
+          <View style={dc.btns}>
+            <Button
+              testID="portal-prev"
+              small
+              variant="paper"
+              iconNode={<UiIcon name="ChevronLeft" size={15} color={C.ink} strokeWidth={1.65} />}
+              title=""
+              accessibilityLabel="Ô trước"
+              style={{ width: 44 }}
+              onPress={() => go(-1)}
+            />
+            <Button
+              testID="portal-next"
+              small
+              variant="paper"
+              iconNode={<UiIcon name="ChevronRight" size={15} color={C.ink} strokeWidth={1.65} />}
+              title=""
+              accessibilityLabel="Ô sau"
+              style={{ width: 44 }}
+              onPress={() => go(1)}
+            />
+            <Button testID="skip-btn" small variant="paper" title="Đứng yên" style={{ flex: 1 }} onPress={() => p.onAct({ type: 'skip' })} />
+          </View>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -1147,7 +1270,7 @@ function SellPicker(p: {
               : <T testID="sell-need" style={[dc.cashK, { color: C.jade, fontWeight: '600' }]}>Đã đủ tiền</T>)}
           </View>
           <T style={dc.pickInfo}>
-            {lvName} · đất {money(c.price)}$ (bán {money(c.price / 2)}$){per > 0 && lv > 0 ? ` · mỗi ${unit} ${money(per)}$ (bán ${money(per / 2)}$)` : ''}
+            {lvName} · đất {money(c.price)}$ (bán {money(resaleOf(c.price))}$){per > 0 && lv > 0 ? ` · mỗi ${unit} ${money(per)}$ (bán ${money(resaleOf(per))}$)` : ''}
           </T>
           {short && <T style={[dc.pickInfo, { color: C.danger, fontWeight: '600' }]}>Bán hết cũng chưa đủ: bán xong món cuối là phá sản.</T>}
           <View style={dc.opts}>
@@ -1239,7 +1362,7 @@ function DecisionBody(p: {
   if (g.step === 'roll' && p.me in g.jail) {
     const sat = g.jail[p.me] ?? 0;
     const tix = g.tickets?.[p.me] ?? 0;
-    const fine = jailFine(worthOf(g, p.me));
+    const fine = jailFine(cash);
     const afford = cash >= fine;
     return (
       <View style={dc.wrap} pointerEvents="box-none">
@@ -1249,7 +1372,7 @@ function DecisionBody(p: {
             <T numberOfLines={1} style={dc.headName}>Nhà tù</T>
           </View>
           <View style={dc.body}>
-            <T style={dc.note}>Phải trả {money(fine)}$ ({Math.round(TYPHU_JAIL_RATE * 100)}% tài sản, hoặc dùng vé) mới được đổ xúc xắc. Ở lại thì mất lượt này; ngồi đủ {TYPHU_JAIL_MAX} lượt là bắt buộc trả.</T>
+            <T style={dc.note}>Phải trả {money(fine)}$ ({Math.round(TYPHU_JAIL_RATE * 100)}% tiền mặt, hoặc dùng vé) mới được đổ xúc xắc. Ở lại thì mất lượt này; ngồi đủ {TYPHU_JAIL_MAX} lượt là bắt buộc trả.</T>
             <View testID="decision-cash" style={dc.cashBox}>
               <View style={dc.rentRow}><T style={dc.cashK}>Bạn đang có</T><T style={dc.cashV}>{money(cash)}$</T></View>
               {tix > 0 && <View style={dc.rentRow}><T style={dc.cashK}>Vé ra tù</T><T style={dc.cashV}>×{tix}</T></View>}
@@ -1262,34 +1385,6 @@ function DecisionBody(p: {
               ) : (
                 <Button testID="pay-jail" small variant="jade" disabled={!afford} title={`Trả ${money(fine)}$`} style={{ flex: 1.4 }} onPress={() => p.onAct({ type: 'payJail' })} />
               )}
-            </View>
-          </View>
-        </View>
-      </View>
-    );
-  }
-  if (g.step === 'ticket') {
-    const ticket = jailTicketPrice(worthOf(g, p.me));
-    const afford = cash >= ticket;
-    return (
-      <View style={dc.wrap} pointerEvents="box-none">
-        <View testID="ticket-card" style={[dc.card, sticker(3)]}>
-          <View style={[dc.head, { backgroundColor: C.jade }]}>
-            <T style={dc.headSub}>Thẻ Cơ hội · Nửa giá</T>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <UiIcon name="KeyRound" size={15} color="#FFFFFF" strokeWidth={1.75} />
-              <T numberOfLines={1} style={dc.headName}>Vé ra tù</T>
-            </View>
-          </View>
-          <View style={dc.body}>
-            <T style={dc.note}>Mua vé {money(ticket)}$ (ra tù bình thường {money(jailFine(worthOf(g, p.me)))}$). Vé cất trong túi, lúc vào tù dùng để ra ngay không mất tiền.</T>
-            <View testID="decision-cash" style={dc.cashBox}>
-              <View style={dc.rentRow}><T style={dc.cashK}>Bạn đang có</T><T style={dc.cashV}>{money(cash)}$</T></View>
-              <View style={dc.rentRow}><T style={dc.cashK}>Mua xong còn</T><T style={dc.cashV}>{money(cash - ticket)}$</T></View>
-            </View>
-            <View style={dc.btns}>
-              <Button testID="skip-btn" small variant="paper" title="Bỏ qua" style={{ flex: 1 }} onPress={() => p.onAct({ type: 'skip' })} />
-              <Button testID="buy-btn" small variant="jade" disabled={!afford} title={`Mua vé -${money(ticket)}$`} style={{ flex: 1.4 }} onPress={() => p.onAct({ type: 'buy' })} />
             </View>
           </View>
         </View>
@@ -1435,77 +1530,6 @@ function DecisionBody(p: {
             </ScrollView>
             <View style={dc.btns}>
               <Button testID="skip-btn" small variant="paper" title="Thôi, không kiện" style={{ flex: 1 }} onPress={() => p.onAct({ type: 'skip' })} />
-            </View>
-          </View>
-        </View>
-      </View>
-    );
-  }
-  if (g.step === 'portal' && g.portal) {
-    const worth = worthOf(g, p.me);
-    const inmates = g.order.filter((id) => id !== p.me && id in g.jail && !g.bankrupt.includes(id)).length;
-    /** chữ tóm tắt chuyện sẽ xảy ra khi bay tới ô `i`, kèm thứ hạng gợi ý (ô có lợi lên đầu) */
-    const rowOf = (i: number): { i: number; label: string; tone: 'plus' | 'minus' | null; rank: number } => {
-      const c = TYPHU_BOARD[i];
-      if (isTyPhuProperty(c)) {
-        const owner = g.owners[i];
-        if (!owner) return cash >= c.price ? { i, label: `mua ${money(c.price)}$`, tone: 'plus', rank: 3000 + c.price } : { i, label: `mua ${money(c.price)}$ (chưa đủ)`, tone: null, rank: 900 };
-        if (owner === p.me) {
-          const cost = upgradeCostOf(i);
-          return (g.houses[i] ?? 0) < maxLevelOf(i) && cash >= cost
-            ? { i, label: `nâng cấp -${money(cost)}$`, tone: 'plus', rank: 2500 + cost }
-            : { i, label: 'đất của bạn', tone: null, rank: 900 };
-        }
-        const rent = rentLabelOf(g, i, p.me) ?? '';
-        return rent === '0$' ? { i, label: 'chủ ở tù, miễn thuê', tone: null, rank: 950 } : { i, label: `thuê -${rent}`, tone: 'minus', rank: 500 - baseRentAt(i, g.owners, g.houses) };
-      }
-      switch (c.kind) {
-        case 'chance': return { i, label: 'rút thẻ Cơ hội', tone: 'plus', rank: 2400 };
-        case 'festival': return { i, label: 'mở lễ hội x2', tone: 'plus', rank: Object.values(g.owners).includes(p.me) ? 2300 : 800 };
-        case 'court': return { i, label: 'kiện người khác', tone: null, rank: 2200 };
-        case 'casino': return { i, label: 'chơi Tài Xỉu', tone: null, rank: 2100 };
-        case 'airport': return { i, label: `bay tiếp → ${g.airportDest !== undefined && TYPHU_BOARD[g.airportDest] ? TYPHU_BOARD[g.airportDest].name : '?'}`, tone: null, rank: 2000 };
-        case 'start': return { i, label: 'không được tiền', tone: null, rank: 1000 };
-        case 'jail': return inmates > 0 ? { i, label: `thăm tù -${money(visitFee(worth))}$`, tone: 'minus', rank: -visitFee(worth) } : { i, label: 'ghé thăm', tone: null, rank: 1000 };
-        case 'community': return { i, label: 'rút thẻ Rủi ro', tone: 'minus', rank: -200 };
-        case 'tax': return { i, label: `thuế -${money(taxDue(i, worth))}$`, tone: 'minus', rank: -taxDue(i, worth) };
-        case 'toll': return { i, label: `phạt -${money(tollDue(i, worth, true))}$`, tone: 'minus', rank: -tollDue(i, worth, true) };
-        case 'gotojail': return { i, label: 'vào tù!', tone: 'minus', rank: -5000 };
-        default: return { i, label: '', tone: null, rank: 0 };
-      }
-    };
-    const rows = g.portal.cells.map(rowOf).sort((a, b) => b.rank - a.rank);
-    return (
-      <View style={dc.wrap} pointerEvents="box-none">
-        <View testID="portal-card" style={[dc.card, sticker(3)]}>
-          <View style={[dc.head, { backgroundColor: '#0E7490' }]}>
-            <T style={dc.headSub}>Cổng dịch chuyển · bay miễn phí</T>
-            <T numberOfLines={1} style={dc.headName}>🌀 Bay tới đâu?</T>
-          </View>
-          <View style={dc.body}>
-            <T style={dc.note}>Chọn 1 ô để bay tới ngay rồi xử lý ô đó. Không tính qua Xuất phát, không bay vào Ngân hàng.</T>
-            <ScrollView style={{ maxHeight: 190 }} contentContainerStyle={dc.festList}>
-              {rows.map(({ i, label, tone }) => {
-                const c = TYPHU_BOARD[i];
-                const color = c.kind === 'land' ? TYPHU_GROUPS[c.group].color : '#495057';
-                return (
-                  <Pressable
-                    key={i}
-                    testID={`portal-${i}`}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Bay tới ${c.name}${label ? `: ${label}` : ''}`}
-                    onPress={() => { play('pop'); p.onAct({ type: 'tp_portal', cell: i }); }}
-                    style={({ pressed }) => [dc.festRow, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]}
-                  >
-                    <View style={[dc.festDot, { backgroundColor: color }]} />
-                    <T numberOfLines={1} style={dc.festName}>{c.name}</T>
-                    <T numberOfLines={1} style={[dc.festRent, tone === 'plus' && { color: C.jadeDeep, fontWeight: '700' }, tone === 'minus' && { color: C.danger, fontWeight: '700' }]}>{label}</T>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <View style={dc.btns}>
-              <Button testID="skip-btn" small variant="paper" title="Đứng yên" style={{ flex: 1 }} onPress={() => p.onAct({ type: 'skip' })} />
             </View>
           </View>
         </View>
@@ -1732,6 +1756,7 @@ const dc = StyleSheet.create({
   pickName: { color: '#FFFFFF', fontSize: 15, lineHeight: 19, fontWeight: '600' },
   pickBody: { paddingHorizontal: 8, paddingVertical: 6, gap: 4 },
   pickInfo: { fontSize: 11, lineHeight: 14, color: C.secondary, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  portalFx: { fontSize: 14, lineHeight: 19, color: C.ink, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'] },
   opts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   opt: { flexGrow: 1, flexBasis: '46%', borderRadius: 8, borderWidth: 1, paddingVertical: 4, paddingHorizontal: 6, alignItems: 'center' },
   optHouse: { backgroundColor: C.goldSoft, borderColor: 'rgba(180, 83, 9, 0.28)' },

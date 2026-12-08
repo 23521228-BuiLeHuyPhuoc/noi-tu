@@ -539,14 +539,13 @@ export interface TyPhuView {
   currentPlayerId: string | null;
   /**
    * upgrade: vừa dừng ở đất/ga của mình, được chọn nâng cấp ngay tại ô đó; debt: thiếu tiền, phải tự chọn bán nhà đất;
-   * ticket: rút được thẻ Cơ hội "vé ra tù", chọn mua hay không.
    * casino: dừng ở Sòng bạc, chọn cược Tài / Xỉu hoặc bỏ qua; festival: dừng ở ô Lễ hội, chọn đất của mình để mở lễ hội.
    * Đang ở tù mà tới lượt (step roll): phải trả tiền / dùng vé ra tù mới được đổ, hoặc chọn ở lại.
    * pick: thẻ Cơ hội cho chọn 1 ô (nâng lên khách sạn / ủi sạch nhà đối thủ), danh sách ô trong `pick`.
    * court: dừng ở Tòa án, chọn người để kiện (danh sách trong `court`) hoặc bỏ qua;
    * portal: dừng ở Cổng dịch chuyển, chọn ô để bay tới (danh sách trong `portal`) hoặc đứng yên.
    */
-  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'ticket' | 'casino' | 'festival' | 'pick' | 'court' | 'portal';
+  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'casino' | 'festival' | 'pick' | 'court' | 'portal';
   dice: [number, number] | null;
   rollId: number;
   /** ô đang chờ quyết định mua (step buy) hoặc nâng cấp (step upgrade) */

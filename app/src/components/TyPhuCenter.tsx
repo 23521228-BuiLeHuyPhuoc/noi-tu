@@ -304,7 +304,6 @@ export function TyPhuCenter(p: CenterProps) {
   const idle = !p.moving;
   const showRoll = idle && p.myTurn && g.step === 'roll' && !p.inJail;
   const showJail = idle && p.myTurn && g.step === 'roll' && p.inJail;
-  const showTicket = idle && p.myTurn && g.step === 'ticket';
   const showBuy = idle && p.myTurn && g.step === 'buy' && p.buyable;
   const showBuyout = idle && p.myTurn && g.step === 'buyout' && !!g.buyoutOffer;
   const showEnd = idle && p.myTurn && (g.step === 'manage' || g.step === 'upgrade');
@@ -448,12 +447,12 @@ export function TyPhuCenter(p: CenterProps) {
         <View style={styles.btnRow}>
           {showRoll ? (
             <Button testID="roll-btn" small title="Đổ xúc xắc" icon="🎲" style={styles.fillBtn} onPress={() => p.onAct('roll')} />
-          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showTicket || showCasino || showFestival || showCourt || showPortal ? (
+          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showCasino || showFestival || showCourt || showPortal ? (
             <T style={[styles.hint, { flex: 1 }]}>
               {showBuy ? 'Chọn mua hay bỏ qua ở bảng thông tin' : showBuyout ? 'Cơ hội Thâu Tóm 160% ở bảng giữa!' : showDebt ? 'Thiếu tiền: chọn nhà đất để bán ở bảng giữa'
-                : showJail ? 'Đang ở tù: trả tiền / dùng vé để đổ, hoặc ở lại' : showTicket ? 'Mua vé ra tù không?'
+                : showJail ? 'Đang ở tù: trả tiền / dùng vé để đổ, hoặc ở lại'
                 : showCasino ? 'Chọn cửa Tài / Xỉu ở bảng giữa' : showFestival ? 'Chọn đất của bạn để mở lễ hội'
-                : showCourt ? 'Chọn người để kiện ở bảng giữa' : showPortal ? 'Chọn ô để dịch chuyển tới' : 'Chọn nâng cấp ở bảng thông tin'}
+                : showCourt ? 'Chọn người để kiện ở bảng giữa' : showPortal ? 'Chạm vào ô trên bàn để chọn chỗ đáp' : 'Chọn nâng cấp ở bảng thông tin'}
             </T>
           ) : (
             <T style={[styles.hint, { flex: 1 }]}>{p.dice.animating ? 'Đang đổ xúc xắc...' : p.moving ? 'Đang đi...' : cur && cur !== p.me ? `Chờ ${p.nameOf(cur)}...` : 'Chờ chút...'}</T>

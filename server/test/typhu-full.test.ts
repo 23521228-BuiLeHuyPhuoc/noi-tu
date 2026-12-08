@@ -229,8 +229,6 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
             const r1 = k < 0.3 ? g.action(cur, { type: 'payJail' }) : k < 0.5 ? g.action(cur, { type: 'useTicket' }) : { ok: false };
             if (!r1.ok) expect(g.action(cur, { type: 'stayJail' }).ok).toBe(true);
           } else g.action(cur, { type: 'roll' });
-        } else if (s.step === 'ticket') {
-          g.action(cur, { type: pickR() < 0.6 ? 'buy' : 'skip' });
         } else if (s.step === 'buy') {
           g.action(cur, { type: pickR() < 0.75 ? 'buy' : 'skip' });
         } else if (s.step === 'upgrade') {
