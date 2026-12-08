@@ -59,7 +59,7 @@ afterEach(() => vi.useRealTimers());
 describe('Cờ tỷ phú V2', () => {
  it('has exactly 40 perimeter cells and the complete property mix', () => {
   expect(TYPHU_BOARD).toHaveLength(40);
-  for (const [kind, count] of Object.entries({land:22, station:4, utility:2, chance:3, community:3, tax:2}))
+  for (const [kind, count] of Object.entries({land:22, station:4, utility:2, chance:2, community:1, tax:1, casino:1, festival:1, bank:1, toll:1}))
    expect(TYPHU_BOARD.filter(c => c.kind === kind)).toHaveLength(count);
   expect([0,10,20,30].map(i => TYPHU_BOARD[i].kind)).toEqual(['start','jail','airport','gotojail']);
   expect(new Set(TYPHU_BOARD.map((_, i) => typhuCellPos(i).join(','))).size).toBe(40);
@@ -143,21 +143,24 @@ describe('Cờ tỷ phú V2', () => {
   expect(v().pos.p0).toBe(preDest);expect(v().step).toBe('buy');
  });
  it('passes start, charges tax and sends players to jail', () => {
-  const a=make(['An','Bình'],[2,3]);a.pl(0).pos=36;a.g.action('p0',{type:'roll'});a.settle();expect(a.v().cash.p0).toBe(1500+TYPHU_PASS_START);
-  // dừng ĐÚNG ô Xuất phát: không được đồng nào
-  const e=make(['An','Bình'],[1,3]);e.pl(0).pos=36;e.g.action('p0',{type:'roll'});e.settle();expect(e.v().pos.p0).toBe(0);expect(e.v().cash.p0).toBe(1500);
-  const b=make(['An','Bình'],[1,3]);b.g.action('p0',{type:'roll'});b.settle();expect(b.v().cash.p0).toBe(1300);
+  // từ ô 36 đi qua ô 38 Trạm BOT (mất 30$) rồi vượt Xuất phát
+  const a=make(['An','Bình'],[2,3]);a.pl(0).pos=36;a.g.action('p0',{type:'roll'});a.settle();expect(a.v().cash.p0).toBe(1500+TYPHU_PASS_START-30);
+  // dừng ĐÚNG ô Xuất phát: không được đồng nào (đi ngang BOT vẫn mất phí)
+  const e=make(['An','Bình'],[1,3]);e.pl(0).pos=36;e.g.action('p0',{type:'roll'});e.settle();expect(e.v().pos.p0).toBe(0);expect(e.v().cash.p0).toBe(1500-30);
+  // ô 4 Thuế lũy tiến: 10% tổng tài sản 1.500$ = 150$
+  const b=make(['An','Bình'],[1,3]);b.g.action('p0',{type:'roll'});b.settle();expect(b.v().cash.p0).toBe(1350);
   const c=make(['An','Bình'],[3,4]);c.pl(0).pos=23;c.g.action('p0',{type:'roll'});c.settle();expect(c.v().pos.p0).toBe(10);expect(c.v().jail.p0).toBe(0);
  });
  it('handles jail release, third doubles, liquidation, bankruptcy and asset ranking', () => {
   const a=make(['An','Bình']);a.pl(0).jail=0;expect(a.g.action('p0',{type:'payJail'}).ok).toBe(true);expect(a.v().cash.p0).toBe(1300);
   const b=make(['An','Bình'],[2,2]);(b.g as unknown as {players:{doubles:number}[]}).players[0].doubles=2;b.g.action('p0',{type:'roll'});expect(b.v().jail.p0).toBe(0);
-  // thiếu tiền thuế: không tự bán, chờ người chơi tự chọn; bán hết vẫn thiếu mới phá sản
-  const c=make(['An','Bình'],[1,3]);c.pl(0).cash=1;c.own([5],'p0');c.g.action('p0',{type:'roll'});c.settle();
-  expect(c.v().step).toBe('debt');expect(c.v().debt).toEqual({amount:200,to:null,why:'nộp Thuế thu nhập'});expect(c.v().owners[5]).toBe('p0');expect(c.v().bankrupt).toEqual([]);
+  // thiếu tiền phạt Trạm BOT (150$): không tự bán, chờ người chơi tự chọn; bán hết vẫn thiếu mới phá sản
+  const c=make(['An','Bình'],[1,3]);c.pl(0).pos=34;c.pl(0).cash=1;c.own([1],'p0');c.g.action('p0',{type:'roll'});c.settle();
+  expect(c.v().pos.p0).toBe(38);
+  expect(c.v().step).toBe('debt');expect(c.v().debt).toEqual({amount:150,to:null,why:'nộp phí Trạm BOT'});expect(c.v().owners[1]).toBe('p0');expect(c.v().bankrupt).toEqual([]);
   expect(c.g.action('p0',{type:'roll'}).ok).toBe(false);
-  expect(c.g.action('p0',{type:'sell',cell:5}).ok).toBe(true);
-  expect(c.v().bankrupt).toEqual(['p0']);expect(c.finished[0].winnerId).toBe('p1');expect(c.v().owners[5]).toBeUndefined();
+  expect(c.g.action('p0',{type:'sell',cell:1}).ok).toBe(true);
+  expect(c.v().bankrupt).toEqual(['p0']);expect(c.finished[0].winnerId).toBe('p1');expect(c.v().owners[1]).toBeUndefined();
   const d=make(['An','Bình']);d.own([5,12],'p1');d.g.action('p0',{type:'end'});expect(d.finished[0].winnerId).toBe('p1');
  });
  it('jail: must pay 200$ (or use a ticket) before rolling; may stay up to 3 turns, then must pay (selling if needed)', () => {
@@ -300,22 +303,21 @@ describe('Cờ tỷ phú V2', () => {
   c.g.action('p0',{type:'roll'});c.settle();expect(c.v().cash.p0).toBe(1500-stationRent(2,2));expect(stationRent(2,2)).toBe(400);
  });
  it('debt: picks what to sell one at a time, pays automatically once cash is enough, then the turn goes on', () => {
-  const {g,v,pl,own,settle}=make(['An','Bình'],[1,3]); // ô 4 Thuế 200
-  pl(0).cash=50;own([1,3,11],'p0');(g as unknown as {houses:Record<number,number>}).houses[11]=2;
+  const {g,v,pl,own,settle}=make(['An','Bình'],[1,3]); // từ ô 34 tới ô 38 Trạm BOT: phạt 150
+  pl(0).pos=34;pl(0).cash=50;own([1,3,11],'p0');(g as unknown as {houses:Record<number,number>}).houses[11]=2;
   g.action('p0',{type:'roll'});settle();
   expect(v().step).toBe('debt');expect(v().cash.p0).toBe(50);
   expect(g.action('p0',{type:'sell',cell:11}).ok).toBe(true); // bán 1 cấp nhà Quy Nhơn +50
   expect(v().step).toBe('debt');expect(v().houses[11]).toBe(1);expect(v().cash.p0).toBe(100);
-  expect(g.action('p0',{type:'sell',cell:11}).ok).toBe(true); // +50
-  expect(g.action('p0',{type:'sell',cell:1}).ok).toBe(true); // +30 -> 180
+  expect(g.action('p0',{type:'sell',cell:1}).ok).toBe(true); // +30 -> 130
   expect(v().step).toBe('debt');
-  expect(g.action('p0',{type:'sell',cell:3}).ok).toBe(true); // +30 -> 210 >= 200: tự trả
-  expect(v().step).toBe('wait');expect(v().cash.p0).toBe(10);expect(v().owners[11]).toBe('p0');
+  expect(g.action('p0',{type:'sell',cell:11}).ok).toBe(true); // +50 -> 180 >= 150: tự trả
+  expect(v().step).toBe('wait');expect(v().cash.p0).toBe(30);expect(v().owners[11]).toBe('p0');
   vi.advanceTimersByTime(WAIT);expect(v().currentPlayerId).toBe('p1');
  });
  it('debt: an idle player gets helped by the system after a long wait', () => {
   const {g,v,pl,own,settle}=make(['An','Bình'],[1,3]);
-  pl(0).cash=80;own([1,3,11],'p0'); // bán hết được 130 -> đủ 200
+  pl(0).pos=34;pl(0).cash=80;own([1,3,11],'p0'); // tới Trạm BOT phạt 150; bán hết được 130 -> đủ
   g.action('p0',{type:'roll'});settle();expect(v().step).toBe('debt');
   vi.advanceTimersByTime(60_000);
   expect(v().step).not.toBe('debt');expect(v().bankrupt).toEqual([]);expect(v().cash.p0).toBeLessThan(80);

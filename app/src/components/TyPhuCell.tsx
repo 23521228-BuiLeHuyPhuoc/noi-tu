@@ -1,7 +1,7 @@
 import { Image } from './Image';
 import { memo } from 'react';
 import { Platform, Pressable, StyleSheet, View, type TextStyle } from 'react-native';
-import { TYPHU_BOARD, TYPHU_GROUPS, TYPHU_MAX_HOUSES, TYPHU_PASS_START, isTyPhuProperty } from '../../../shared/src/typhu';
+import { TYPHU_BANK_RATE, TYPHU_BOARD, TYPHU_GROUPS, TYPHU_MAX_HOUSES, TYPHU_PASS_START, isTyPhuProperty, type TyPhuCell as Cell } from '../../../shared/src/typhu';
 import { C } from '../theme';
 import { T } from '../ui';
 import { shortCellName } from '../typhuNames';
@@ -125,14 +125,30 @@ export function pawnAnchor(i: number, r: { x: number; y: number; w: number; h: n
 
 const WRAP = (Platform.OS === 'web' ? { wordBreak: 'break-word' } : {}) as TextStyle;
 
+/** chữ giá/hiệu ứng in ở mép ngoài ô, kèm dấu: -tiền (đỏ), +tiền (xanh) */
+function priceOf(c: Cell): { txt: string; tone: 'minus' | 'plus' | null; say: string } {
+  if (isTyPhuProperty(c)) return { txt: `${c.price}$`, tone: null, say: `giá ${c.price}$` };
+  switch (c.kind) {
+    case 'start': return { txt: `+${TYPHU_PASS_START}$`, tone: 'plus', say: `đi qua được ${TYPHU_PASS_START}$` };
+    case 'tax': return c.rate
+      ? { txt: `-${Math.round(c.rate * 100)}%`, tone: 'minus', say: `mất ${Math.round(c.rate * 100)}% tài sản` }
+      : { txt: `-${c.amount}$`, tone: 'minus', say: `mất ${c.amount}$` };
+    case 'toll': return { txt: `-${c.amount}$`, tone: 'minus', say: `đi qua mất ${c.pass}$, dừng mất ${c.amount}$` };
+    case 'bank': return { txt: `+${Math.round(TYPHU_BANK_RATE * 100)}%`, tone: 'plus', say: `lãi ${Math.round(TYPHU_BANK_RATE * 100)}% tiền mặt` };
+    case 'festival': return { txt: 'x2', tone: 'plus', say: 'mở lễ hội, tiền thuê x2' };
+    case 'casino': return { txt: '', tone: null, say: 'cược Tài Xỉu' };
+    default: return { txt: '', tone: null, say: '' };
+  }
+}
+
 /** Một ô kiểu bàn cờ in, chữ luôn xuôi theo hướng người cầm máy: dải màu bộ đất ở mép trong, TÊN in hoa, giá ở mép ngoài. */
 export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
   const c = TYPHU_BOARD[p.index];
   const owned = p.ownerHex !== null;
   const isLand = c.kind === 'land';
-  const price = isTyPhuProperty(c) ? c.price : c.kind === 'tax' ? c.amount : null;
+  const pr = priceOf(c);
   const name = shortCellName(c.name).toUpperCase();
-  const label = `${p.index + 1}. ${c.name}${p.airportDestName ? `, bay tới ${p.airportDestName}` : ''}${p.ownerName ? `, thuộc ${p.ownerName}` : ''}${price !== null ? `, ${c.kind === 'tax' ? 'mất' : 'giá'} ${price}$` : ''}`;
+  const label = `${p.index + 1}. ${c.name}${p.airportDestName ? `, bay tới ${p.airportDestName}` : ''}${p.ownerName ? `, thuộc ${p.ownerName}` : ''}${pr.say ? `, ${pr.say}` : ''}`;
   const frame = [
     styles.cell,
     { left: p.x, top: p.y, width: p.w, height: p.h, backgroundColor: owned ? p.ownerLight! : BOARD_BG },
@@ -145,16 +161,17 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
   const faceStyle = { width: faceSize, height: faceSize, borderRadius: faceSize / 2 };
   // ga có sao vẫn hiện mặt chủ (sao vẽ riêng); đất có nhà thì nhà thay cho mặt chủ
   const face = owned && (p.houses === 0 || isStation) ? <Image source={{ uri: p.ownerPortrait! }} style={[styles.ownerFace, faceStyle, { borderColor: p.ownerHex! }]} /> : null;
-  const priceTxt = price === null ? (c.kind === 'start' ? `+${TYPHU_PASS_START}$` : '') : c.kind === 'tax' ? `-${price}$` : `${price}$`;
-  const minus = c.kind === 'tax';
+  const priceTxt = pr.txt;
+  const minus = pr.tone === 'minus';
+  const plus = pr.tone === 'plus' && c.kind !== 'start';
 
   if (p.side === 'corner') {
-    const pr = priceTxt !== '';
+    const hasPrice = priceTxt !== '';
     const hasFlight = !!p.airportDestName;
     const fit = fitCellName(name, p.w - 8, p.h * 0.26, clamp(p.h * 0.155, 7, 18), 6.5);
     const prFs = clamp(Math.min(p.h * 0.16, p.w / 6), 7, 18);
     const flightFs = clamp(Math.min(p.h * 0.135, p.w / 6.8), 6.5, 12.5);
-    const bottomReserve = pr ? prFs * 1.2 : hasFlight ? flightFs * 1.55 + 4 : 0;
+    const bottomReserve = hasPrice ? prFs * 1.2 : hasFlight ? flightFs * 1.55 + 4 : 0;
     const nameH = fit.lh * fit.lines;
     const icon = clamp(Math.min(p.w * 0.56, p.h - nameH - bottomReserve - 6), 8, 200);
     return (
@@ -162,7 +179,7 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
         <View style={styles.corner}>
           <T style={[styles.cornerName, { fontSize: fit.fs, lineHeight: fit.lh }, WRAP]}>{name}</T>
           <Image source={{ uri: ICON_BY_CELL[p.index] }} style={{ width: icon, height: icon }} resizeMode="contain" />
-          {pr && <T numberOfLines={1} style={[styles.price, styles.plus, { fontSize: prFs, lineHeight: Math.round(prFs * 1.2) }]}>{priceTxt}</T>}
+          {hasPrice && <T numberOfLines={1} style={[styles.price, minus ? styles.minus : styles.plus, { fontSize: prFs, lineHeight: Math.round(prFs * 1.2) }]}>{priceTxt}</T>}
           {hasFlight && (
             <View
               testID="typhu-airport-dest"
@@ -209,7 +226,7 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
             {face}
           </View>
           {isStation && <Stars n={p.houses} size={starSize} />}
-          {priceTxt !== '' && <T numberOfLines={1} style={[styles.price, minus && styles.minus, { fontSize: priceSize, lineHeight: priceLH, marginBottom: 1 }]}>{priceTxt}</T>}
+          {priceTxt !== '' && <T numberOfLines={1} style={[styles.price, minus && styles.minus, plus && styles.plus, { fontSize: priceSize, lineHeight: priceLH, marginBottom: 1 }]}>{priceTxt}</T>}
           {p.side === 'bottom' && bandEl}
         </View>
         {overlay}
@@ -249,7 +266,7 @@ export const TyPhuCell = memo(function TyPhuCell(p: TyPhuCellProps) {
         <View style={styles.rowText}>
           <T style={[styles.name, { fontSize: fit.fs, lineHeight: fit.lh }, WRAP]}>{name}</T>
           {isStation && <Stars n={p.houses} size={starSize} />}
-          {priceTxt !== '' && <T numberOfLines={1} style={[styles.price, minus && styles.minus, { fontSize: priceSize, lineHeight: priceLH }]}>{priceTxt}</T>}
+          {priceTxt !== '' && <T numberOfLines={1} style={[styles.price, minus && styles.minus, plus && styles.plus, { fontSize: priceSize, lineHeight: priceLH }]}>{priceTxt}</T>}
         </View>
         {p.side === 'right' && bandEl}
       </View>

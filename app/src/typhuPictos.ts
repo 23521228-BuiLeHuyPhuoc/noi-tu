@@ -4,6 +4,7 @@
  * - Vào tù (Police Officer 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
  * - Sân bay (Airplane Departure 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
  * - Rủi ro (Warning Sign 3D — @iconify-json/fluent-emoji, 17k+ ⭐)
+ * - Sòng bạc (Slot Machine), Lễ hội (Fireworks), Ngân hàng (Bank), Trạm BOT (Vertical Traffic Light) — @iconify-json/fluent-emoji
  * - Bến ga / Tiện ích / Cơ hội / Thuế: lấy từ kho biểu tượng chuẩn PACK (`typhuIconPack`).
  */
 import { TYPHU_BOARD, type TyPhuCell } from '../../shared/src/typhu';
@@ -15,6 +16,10 @@ const PICTO = {
   risk: fluentSvgUri('warning'),
   jail: gameIconSvgUri('prisoner', '#0F172A', '#FB923C'),
   gotojail: fluentSvgUri('man-police-officer'),
+  casino: fluentSvgUri('slot-machine'),
+  festival: fluentSvgUri('fireworks'),
+  bank: fluentSvgUri('bank'),
+  toll: fluentSvgUri('vertical-traffic-light'),
 };
 
 /** icon theo đúng vị trí trên bàn 40 ô */
@@ -27,21 +32,21 @@ const BY_INDEX: Record<number, string> = {
   10: PICTO.jail,
   12: PACK.bulb,
   15: PACK.trainPenn,
-  17: PICTO.risk,
   20: PICTO.airport,
-  22: PACK.chanceBlue,
   25: PACK.trainBo,
   28: PACK.tap,
   30: PICTO.gotojail,
-  33: PICTO.risk,
   35: PACK.trainShort,
   36: PACK.chanceOrange,
-  38: PACK.ring,
 };
 
 /** biểu tượng ô Sân bay và ô Rủi ro (dùng cả ở bảng chi tiết, thẻ rút) */
 export const AIRPORT_ICON = PICTO.airport;
 export const RISK_ICON = PICTO.risk;
+/** biểu tượng các ô đặc biệt mới (Sòng bạc, Lễ hội, Ngân hàng, Trạm BOT) */
+export const SPECIAL_ICON: Partial<Record<TyPhuCell['kind'], string>> = {
+  casino: PICTO.casino, festival: PICTO.festival, bank: PICTO.bank, toll: PICTO.toll,
+};
 
 function pictoOf(c: TyPhuCell, i: number): string {
   if (BY_INDEX[i]) return BY_INDEX[i];
@@ -64,6 +69,14 @@ function pictoOf(c: TyPhuCell, i: number): string {
       return PICTO.airport;
     case 'gotojail':
       return PICTO.gotojail;
+    case 'casino':
+      return PICTO.casino;
+    case 'festival':
+      return PICTO.festival;
+    case 'bank':
+      return PICTO.bank;
+    case 'toll':
+      return PICTO.toll;
     default:
       return '';
   }

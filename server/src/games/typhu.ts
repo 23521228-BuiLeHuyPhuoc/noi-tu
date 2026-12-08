@@ -6,7 +6,11 @@
  * - Dừng ở đất của mình: nâng 1 cấp nhà (tối đa 3 nhà + 1 khách sạn). Dừng ở ga của mình: nâng 1 sao (tối đa 3 sao).
  * - Ga: thuê 50$ × số ga cùng chủ (đủ 4 ga = gấp 4), mỗi sao x2.
  * - Chỉ đi VƯỢT QUA Xuất phát mới nhận 500$; dừng đúng ô Xuất phát không được gì. Thuế, phạt nộp ngân hàng.
- * - Cơ hội: thẻ luôn tốt (có vé ra tù mua nửa giá). Rủi ro: thẻ luôn xấu. Sân bay: máy bay đưa tới một ô ngẫu nhiên.
+ * - Cơ hội: thẻ luôn tốt (có vé ra tù mua nửa giá, Bùa hộ mệnh miễn thuê 1 lần). Rủi ro: thẻ luôn xấu. Sân bay: máy bay đưa tới một ô ngẫu nhiên.
+ * - Thuế lũy tiến: nộp 10% tổng tài sản (ít nhất 50$). Trạm BOT: đi ngang qua mất 30$ (chỉ trừ tiền mặt đang có), dừng ngay trạm mất 150$.
+ * - Sòng bạc: cược 100/300/500$ vào Tài (11-17) hoặc Xỉu (4-10) với 3 xúc xắc; ra bộ ba thì nhà cái ăn. Thắng ăn 1 đền 1.
+ * - Lễ hội: chọn 1 đất/ga/công ty của mình mở lễ hội, tiền thuê ở đó x2 tới khi có người mở lễ hội khác (bán/mất ô thì hết lễ hội).
+ * - Ngân hàng: nhận lãi 10% tiền mặt đang có (50-300$).
  * - Ở tù: phải trả 200$ (hoặc dùng vé) mới được đổ; được ở lại tối đa 3 lượt, tới lượt thứ 4 bắt buộc trả.
  * - Thiếu tiền trả: người chơi tự chọn bán từng cấp nhà / cả lô đất (nửa giá) tới khi đủ;
  *   chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá lâu thì hệ thống bán giúp.
@@ -16,6 +20,7 @@ import {
   TYPHU_AIRPORT, TYPHU_BOARD, TYPHU_JAIL, TYPHU_JAIL_FINE, TYPHU_JAIL_MAX, TYPHU_JAIL_TICKET, TYPHU_MAX_HOUSES, TYPHU_PASS_START, TYPHU_SIZE,
   TYPHU_START_CASH, TYPHU_TURN_SECONDS, groupCells, rentOf, isTyPhuProperty, stationRent, utilityRent,
   liquidValueOf, maxLevelOf, upgradeCostOf, sellValueOf, TYPHU_MOVE_STEP_MS, TYPHU_ROLL_MIN_MS, type TyPhuMovement,
+  TYPHU_CASINO_BETS, assetValueOf, bankInterest, taiXiuOf, taxDue,
 } from '../../../shared/src/typhu';
 import type { ActionResult, GameAction, TyPhuLogKind, TyPhuView } from '../../../shared/src/types';
 import { DICE_DEFAULT_IMPULSE, sanitizeImpulse, type DiceRollView, type ThrowImpulse } from '../../../shared/src/dice';
@@ -49,7 +54,22 @@ interface Card {
   fallback?: number;
   /** được mua vé ra tù (nửa tiền ra tù), cất trong túi để dùng sau */
   ticket?: boolean;
+  /** cất 1 Bùa hộ mệnh: lần tới dừng ở đất người khác được miễn tiền thuê */
+  shield?: boolean;
+  /** nhận chừng này cho mỗi cấp nhà / sao ga đang có (ít nhất `minGain`) */
+  gainPerLevel?: number;
+  minGain?: number;
+  /** công trình (nhà / sao) cao nhất của mình sập 1 cấp; chưa xây gì thì nộp `orPay` */
+  storm?: boolean;
+  orPay?: number;
+  /** mất chừng này phần trăm tiền mặt đang có */
+  cashPct?: number;
+  /** mời mỗi người khác chừng này (chỉ trả bằng tiền mặt đang có, không phải bán nhà) */
+  payEach?: number;
 }
+
+/** mặt xúc xắc để in kết quả Tài Xỉu */
+const DIE_FACE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
 const cellNamed = (name: string) => TYPHU_BOARD.findIndex((c) => c.name === name);
 
@@ -63,6 +83,9 @@ export const TYPHU_CARDS: Card[] = [
   { text: 'Sinh nhật bạn! Mỗi người mừng bạn 30$', each: 30 },
   { text: `Vé ra tù nửa giá: mua ${TYPHU_JAIL_TICKET}$ (thay vì ${TYPHU_JAIL_FINE}$), cất trong túi, lúc ở tù dùng để ra ngay`, ticket: true },
   { text: 'Tiến tới đất gần nhất của bạn để nâng cấp (chưa có đất thì nhận 100$)', ownLand: true, fallback: 100 },
+  { text: 'Bùa hộ mệnh 🛡️: lần tới dừng ở đất người khác được miễn tiền thuê', shield: true },
+  { text: 'Khách thuê trả trước: nhận 25$ mỗi cấp nhà/sao (ít nhất 50$)', gainPerLevel: 25, minGain: 50 },
+  { text: `Về thẳng Xuất phát, nhận luôn ${TYPHU_PASS_START}$`, money: TYPHU_PASS_START, goto: 0 },
 ];
 
 /** Thẻ Rủi ro: luôn bất lợi */
@@ -73,8 +96,11 @@ export const TYPHU_COMMUNITY_CARDS: Card[] = [
   { text: 'Dính phạt nguội 120$', money: -120 },
   { text: 'Đua xe bị tóm! Vào tù', jail: true },
   { text: 'Quên ví, lùi lại 3 ô', move: -3 },
-  { text: 'Bị gọi lên Cục thuế: bay tới ô Thuế thu nhập', goto: cellNamed('Thuế thu nhập') },
+  { text: 'Bị gọi lên Cục thuế: bay tới ô Thuế lũy tiến', goto: cellNamed('Thuế lũy tiến') },
   { text: 'Sửa nhà mùa mưa: 30$ mỗi cấp nhà/sao (ít nhất 30$)', perLevel: 30 },
+  { text: 'Bão quét qua: công trình cao nhất của bạn sập 1 cấp (chưa xây gì thì mất 50$)', storm: true, orPay: 50 },
+  { text: 'Bị móc túi giữa chợ: mất 10% tiền mặt', cashPct: 10 },
+  { text: 'Khao cả bàn trà sữa: mời mỗi người 30$', payEach: 30 },
 ];
 
 /** khoản người đang tới lượt phải trả mà chưa đủ tiền mặt */
@@ -126,6 +152,10 @@ export class TyPhuGame implements GameEngine {
   private jackpotPool = 0;
   private buyoutOffer: { cell: number; ownerId: string; price: number } | null = null;
   private airportDest = 1;
+  /** ô đang mở Lễ hội do người chơi chọn (tiền thuê x2) */
+  private hostCell: number | null = null;
+  /** số Bùa hộ mệnh mỗi người đang cất */
+  private shields: Record<string, number> = {};
   private readonly flightRng: () => number = Math.random;
   private over = false;
   private readonly timer = new Timer();
@@ -235,7 +265,21 @@ export class TyPhuGame implements GameEngine {
         this.afterLanding();
         return { ok: true };
       }
+      case 'tp_taixiu':
+        return this.taiXiu(me, a.side, a.amount);
+      case 'tp_festival':
+        return this.hostFestival(me, a.cell);
       case 'skip':
+        if (this.step === 'casino') {
+          this.addLog('info', `${me.name} không ghé sòng bạc`);
+          this.afterLanding();
+          return { ok: true };
+        }
+        if (this.step === 'festival') {
+          this.addLog('info', `${me.name} không mở lễ hội`);
+          this.afterLanding();
+          return { ok: true };
+        }
         if (this.step === 'ticket') {
           this.skipTicket();
           return { ok: true };
@@ -311,6 +355,16 @@ export class TyPhuGame implements GameEngine {
           ? { type: 'buyout' }
           : { type: 'skip' };
       }
+      case 'casino': {
+        // máy chỉ đánh bạc khi dư dả: cửa đổi theo lượt đổ cho khỏi cố định
+        const side = this.rollId % 2 === 0 ? 'tai' : 'xiu';
+        const amount = me.cash >= 3000 + reserve ? 300 : me.cash >= 1200 + reserve ? 100 : 0;
+        return amount ? { type: 'tp_taixiu', side, amount } : { type: 'skip' };
+      }
+      case 'festival': {
+        const cell = this.bestFestivalCell(me);
+        return cell === null ? { type: 'skip' } : { type: 'tp_festival', cell };
+      }
       case 'manage':
         return { type: 'endTurn' };
       case 'debt': {
@@ -378,6 +432,8 @@ export class TyPhuGame implements GameEngine {
       jackpotPool: this.jackpotPool,
       buyoutOffer: this.step === 'buyout' ? this.buyoutOffer : null,
       airportDest: this.airportDest,
+      hostCell: this.hostCell,
+      shields: Object.fromEntries(this.players.map((p) => [p.id, this.shields[p.id] ?? 0])),
     };
   }
 
@@ -472,6 +528,7 @@ export class TyPhuGame implements GameEngine {
     p.cash += sellValueOf(cell, lv, { land: true });
     delete this.owners[cell];
     delete this.houses[cell];
+    this.releaseFestival(cell);
     this.addLog('info', `${p.name} bán cả lô ${c.name} cho ngân hàng`);
   }
 
@@ -488,6 +545,7 @@ export class TyPhuGame implements GameEngine {
     } else {
       delete this.owners[cell];
       delete this.houses[cell];
+      this.releaseFestival(cell);
       p.cash += c.price / 2;
       this.addLog('info', `${p.name} bán ${c.name} cho ngân hàng`);
     }
@@ -538,6 +596,8 @@ export class TyPhuGame implements GameEngine {
       this.throwView = null;
       // chỉ thưởng khi đi VƯỢT QUA Xuất phát; dừng đúng ô Xuất phát thì không được thưởng (mà được ăn hũ)
       if (steps > 0 && from + steps > TYPHU_SIZE) this.passStart(me);
+      // đi tiến ngang qua Trạm BOT (không dừng ở đó): mất phí qua trạm
+      if (steps > 0) for (const i of path.slice(0, -1)) this.passToll(me, i);
       this.land(allowCard);
     });
     this.ctx.changed();
@@ -565,6 +625,16 @@ export class TyPhuGame implements GameEngine {
     this.addLog('start', `${me.name} qua Xuất phát, nhận ${fmt(TYPHU_PASS_START)}$`);
   }
 
+  /** Đi ngang qua Trạm BOT: trừ phí bằng tiền mặt đang có (không đủ thì trừ hết chừng đó, không bắt bán nhà) */
+  private passToll(me: TPlayer, cell: number): void {
+    const c = TYPHU_BOARD[cell];
+    if (c?.kind !== 'toll') return;
+    const fee = Math.min(Math.max(0, me.cash), c.pass);
+    if (fee <= 0) return;
+    this.transfer(me, fee, null);
+    this.addLog('tax', `${me.name} qua ${c.name}, mất phí ${fmt(fee)}$`);
+  }
+
   /** Ở tù: chọn ngồi thêm lượt này (tối đa TYPHU_JAIL_MAX lượt) */
   private stayJail(me: TPlayer): void {
     if (me.jail === null) return;
@@ -587,8 +657,10 @@ export class TyPhuGame implements GameEngine {
     if (c.kind === 'station') base = stationRent(count, this.houses[cell] ?? 0);
     else if (c.kind === 'utility') base = utilityRent(count, (this.dice?.[0] ?? 0) + (this.dice?.[1] ?? 0));
     else base = rentOf(cell, this.houses[cell] ?? 0, this.ownsGroup(owner, cell));
-    if (this.mode === 'chaos_festival' && this.festivalCell === cell) return base * 2;
-    return base;
+    // Lễ hội người chơi mở và Lễ hội Du lịch (chế độ hỗn loạn) cộng dồn: trùng ô thì x4
+    let mult = this.hostCell === cell ? 2 : 1;
+    if (this.mode === 'chaos_festival' && this.festivalCell === cell) mult *= 2;
+    return base * mult;
   }
 
   /** Xử lý ô vừa dừng. `allowCard`: có được rút thẻ không (tránh rút liên tiếp) */
@@ -628,9 +700,16 @@ export class TyPhuGame implements GameEngine {
             this.addLog('info', `${o.name} đang ngồi tù, ${me.name} vào ${c.name} không mất tiền thuê`);
             break;
           }
+          // Bùa hộ mệnh: tự dùng, miễn tiền thuê lần này
+          if ((this.shields[me.id] ?? 0) > 0) {
+            this.shields[me.id]--;
+            this.addLog('info', `${me.name} dùng Bùa hộ mệnh 🛡️, vào ${c.name} của ${o.name} không mất tiền thuê`);
+            break;
+          }
           const rent = this.rentAt(pos, owner);
           return this.pay(me, rent, o, `trả tiền thuê ${c.name}`, () => {
-            const festTag = this.mode === 'chaos_festival' && this.festivalCell === pos ? ' (Lễ Hội x2!)' : '';
+            const festTag = (this.hostCell === pos ? ' (Lễ hội x2!)' : '')
+              + (this.mode === 'chaos_festival' && this.festivalCell === pos ? ' (Lễ Hội x2!)' : '');
             this.addLog('rent', `${me.name} trả ${fmt(rent)}$ tiền thuê ${c.name} cho ${o.name}${festTag}`);
             if (this.mode === 'chaos_festival' && !me.bankrupt && this.owners[pos] === o.id) {
               const lv = this.houses[pos] ?? 0;
@@ -650,11 +729,47 @@ export class TyPhuGame implements GameEngine {
         }
         break;
       }
-      case 'tax':
-        return this.pay(me, c.amount, null, `nộp ${c.name}`, () => {
-          this.addLog('tax', `${me.name} nộp ${c.name} ${fmt(c.amount)}$`);
+      case 'tax': {
+        const due = taxDue(pos, this.worth(me));
+        return this.pay(me, due, null, `nộp ${c.name}`, () => {
+          this.addLog('tax', c.rate
+            ? `${me.name} nộp ${c.name} ${Math.round(c.rate * 100)}% tài sản: ${fmt(due)}$`
+            : `${me.name} nộp ${c.name} ${fmt(due)}$`);
           this.afterLanding();
         });
+      }
+      case 'toll':
+        return this.pay(me, c.amount, null, `nộp phí ${c.name}`, () => {
+          this.addLog('tax', `${me.name} đứng chắn ${c.name}, bị thu phí phạt ${fmt(c.amount)}$`);
+          this.afterLanding();
+        });
+      case 'bank': {
+        const gain = bankInterest(me.cash);
+        me.cash += gain;
+        this.card = { id: ++this.logSeq, title: 'Ngân hàng', text: `Lãi tiết kiệm 10% tiền mặt: +${fmt(gain)}$`, good: true };
+        this.addLog('card', `${me.name} nhận lãi ngân hàng ${fmt(gain)}$ 🏦`);
+        break;
+      }
+      case 'casino':
+        if (me.cash >= TYPHU_CASINO_BETS[0]) {
+          this.step = 'casino';
+          this.pendingBuy = null;
+          this.armIdle();
+          this.ctx.changed();
+          return;
+        }
+        this.addLog('info', `${me.name} ghé Sòng bạc nhưng không đủ ${fmt(TYPHU_CASINO_BETS[0])}$ tiền mặt để cược`);
+        break;
+      case 'festival':
+        if (this.ownedProps(me.id).length > 0) {
+          this.step = 'festival';
+          this.pendingBuy = null;
+          this.armIdle();
+          this.ctx.changed();
+          return;
+        }
+        this.addLog('info', `${me.name} tới Lễ hội nhưng chưa có đất nào để tổ chức`);
+        break;
       case 'start':
         if (this.mode === 'chaos_festival' && this.jackpotPool > 0) {
           const pot = this.jackpotPool;
@@ -706,6 +821,17 @@ export class TyPhuGame implements GameEngine {
     this.card = { id: ++this.logSeq, text: card.text, good };
     this.addLog('card', `${me.name} rút thẻ ${good ? 'Cơ hội' : 'Rủi ro'}: ${card.text}`);
     if (card.money && card.money > 0) me.cash += card.money;
+    if (card.shield) this.shields[me.id] = (this.shields[me.id] ?? 0) + 1;
+    if (card.gainPerLevel) me.cash += Math.max(card.minGain ?? 0, this.levelsOf(me) * card.gainPerLevel);
+    if (card.payEach) {
+      // mời bằng tiền mặt đang có, hết tiền thì thôi (không bắt bán nhà)
+      for (const o of this.players) {
+        if (o === me || o.bankrupt) continue;
+        const amt = Math.min(Math.max(0, me.cash), card.payEach);
+        me.cash -= amt;
+        o.cash += amt;
+      }
+    }
     if (card.each) {
       // người khác mừng bằng tiền mặt đang có, không bắt bán nhà
       for (const o of this.players) {
@@ -716,9 +842,17 @@ export class TyPhuGame implements GameEngine {
       }
     }
     let cost = card.money && card.money < 0 ? -card.money : 0;
-    if (card.perLevel) {
-      const n = Object.entries(this.houses).filter(([i]) => this.owners[Number(i)] === me.id).reduce((s, [, h]) => s + h, 0);
-      cost += Math.max(1, n) * card.perLevel;
+    if (card.perLevel) cost += Math.max(1, this.levelsOf(me)) * card.perLevel;
+    if (card.cashPct) cost += Math.floor((Math.max(0, me.cash) * card.cashPct) / 100);
+    if (card.storm) {
+      const hit = this.tallestBuilding(me);
+      if (hit === null) cost += card.orPay ?? 0;
+      else {
+        const lv = (this.houses[hit] ?? 0) - 1;
+        if (lv > 0) this.houses[hit] = lv;
+        else delete this.houses[hit];
+        this.addLog('info', `Bão làm sập 1 cấp ${TYPHU_BOARD[hit].kind === 'station' ? 'sao' : 'nhà'} ở ${TYPHU_BOARD[hit].name} của ${me.name} 🌪️`);
+      }
     }
     const next = () => this.cardEffect(card);
     if (cost > 0) return this.pay(me, cost, null, 'trả thẻ Rủi ro', next);
@@ -756,6 +890,91 @@ export class TyPhuGame implements GameEngine {
       return this.afterLanding();
     }
     if (card.move) return this.moveBy(card.move, false, 'card');
+    this.afterLanding();
+  }
+
+  /** tổng số cấp nhà / sao ga người chơi đang có */
+  private levelsOf(p: TPlayer): number {
+    return Object.entries(this.houses).filter(([i]) => this.owners[Number(i)] === p.id).reduce((s, [, h]) => s + h, 0);
+  }
+
+  /** ô có công trình cao nhất (nhiều cấp nhất, đắt nhất) của người chơi; chưa xây gì thì null */
+  private tallestBuilding(p: TPlayer): number | null {
+    let best: number | null = null;
+    for (const i of this.ownedProps(p.id)) {
+      const lv = this.houses[i] ?? 0;
+      if (lv <= 0) continue;
+      if (best === null || lv > (this.houses[best] ?? 0) || (lv === (this.houses[best] ?? 0) && upgradeCostOf(i) > upgradeCostOf(best))) best = i;
+    }
+    return best;
+  }
+
+  /** các ô đất / ga / công ty của người chơi */
+  private ownedProps(playerId: string): number[] {
+    return TYPHU_BOARD.flatMap((c, i) => (isTyPhuProperty(c) && this.owners[i] === playerId ? [i] : []));
+  }
+
+  /** ô của mình thu được nhiều tiền thuê nhất (để mở lễ hội); chưa có ô nào thì null */
+  private bestFestivalCell(p: TPlayer): number | null {
+    let best: number | null = null;
+    let bestRent = -1;
+    for (const i of this.ownedProps(p.id)) {
+      const c = TYPHU_BOARD[i];
+      const count = this.ownedProps(p.id).filter((k) => TYPHU_BOARD[k].kind === c.kind).length;
+      const rent = c.kind === 'station' ? stationRent(count, this.houses[i] ?? 0)
+        : c.kind === 'utility' ? utilityRent(count, 7)
+        : rentOf(i, this.houses[i] ?? 0, this.ownsGroup(p.id, i));
+      if (rent > bestRent) { best = i; bestRent = rent; }
+    }
+    return best;
+  }
+
+  /** ô không còn thuộc chủ cũ (bán cho ngân hàng, phá sản): lễ hội ở đó tàn */
+  private releaseFestival(cell: number): void {
+    if (this.hostCell !== cell) return;
+    this.hostCell = null;
+    this.addLog('info', `Lễ hội ở ${TYPHU_BOARD[cell].name} đã tàn`);
+  }
+
+  /** Sòng bạc: cược `amount` vào cửa `side`, tung 3 xúc xắc. Thắng ăn 1 đền 1; thua (kể cả ra bộ ba) mất tiền cược. */
+  private taiXiu(me: TPlayer, side: unknown, amount: unknown): ActionResult {
+    if (this.step !== 'casino') return { ok: false, reason: 'bad_action' };
+    if (side !== 'tai' && side !== 'xiu') return { ok: false, reason: 'bad_action' };
+    if (typeof amount !== 'number' || !(TYPHU_CASINO_BETS as readonly number[]).includes(amount)) return { ok: false, reason: 'bad_action' };
+    if (me.cash < amount) return { ok: false, reason: 'no_money' };
+    const dice = [0, 0, 0].map(() => 1 + Math.min(5, Math.floor(this.ctx.rng() * 6)));
+    const sum = dice[0] + dice[1] + dice[2];
+    const res = taiXiuOf(dice);
+    const win = res === side;
+    if (win) me.cash += amount;
+    else this.transfer(me, amount, null);
+    const resName = res === 'triple' ? 'BÃO' : res === 'tai' ? 'TÀI' : 'XỈU';
+    const sideName = side === 'tai' ? 'Tài' : 'Xỉu';
+    this.card = {
+      id: ++this.logSeq,
+      title: 'Tài Xỉu',
+      text: `${dice.map((d) => DIE_FACE[d]).join(' ')} = ${sum} ${resName}${res === 'triple' ? ' (nhà cái ăn)' : ''}. Cược ${sideName}: ${win ? 'thắng +' : 'thua -'}${fmt(amount)}$`,
+      good: win,
+    };
+    this.addLog('card', `${me.name} cược ${fmt(amount)}$ cửa ${sideName}, ra ${dice.join('-')} = ${sum} ${resName}: ${win ? 'thắng' : 'thua'} ${fmt(amount)}$ 🎲`);
+    this.afterLanding();
+    return { ok: true };
+  }
+
+  /** Lễ hội: mở ở ô `cell` của mình (thay cho lễ hội cũ ở bất kỳ đâu) */
+  private hostFestival(me: TPlayer, cell: unknown): ActionResult {
+    if (this.step !== 'festival') return { ok: false, reason: 'bad_action' };
+    if (typeof cell !== 'number' || !Number.isInteger(cell) || cell < 0 || cell >= TYPHU_SIZE) return { ok: false, reason: 'bad_action' };
+    if (!isTyPhuProperty(TYPHU_BOARD[cell]) || this.owners[cell] !== me.id) return { ok: false, reason: 'bad_action' };
+    this.openFestival(me, cell);
+    return { ok: true };
+  }
+
+  private openFestival(me: TPlayer, cell: number): void {
+    const name = TYPHU_BOARD[cell].name;
+    this.hostCell = cell;
+    this.card = { id: ++this.logSeq, title: 'Lễ hội', text: `🎆 ${me.name} mở Lễ hội ở ${name}: tiền thuê x2 tới khi có lễ hội mới`, good: true };
+    this.addLog('card', `${me.name} mở Lễ hội ở ${name} 🎆 (tiền thuê x2)`);
     this.afterLanding();
   }
 
@@ -907,10 +1126,12 @@ export class TyPhuGame implements GameEngine {
     p.bankrupt = true;
     p.jail = null;
     delete this.tickets[p.id];
+    delete this.shields[p.id];
     for (const [i, owner] of Object.entries(this.owners)) {
       if (owner === p.id) {
         delete this.owners[Number(i)];
         delete this.houses[Number(i)];
+        this.releaseFestival(Number(i));
       }
     }
     this.addLog('bankrupt', `${p.name} ${why}, phá sản 💸${to ? ` (chủ nợ: ${to.name})` : ''}`);
@@ -994,6 +1215,16 @@ export class TyPhuGame implements GameEngine {
     else if (this.step === 'upgrade') this.armTimer(() => this.skipUpgrade(), ROLL_IDLE_MS);
     else if (this.step === 'buyout') this.armTimer(() => this.skipBuyout(), ROLL_IDLE_MS);
     else if (this.step === 'debt') this.armTimer(() => this.autoSettle(), ROLL_IDLE_MS);
+    else if (this.step === 'casino') this.armTimer(() => { if (this.step === 'casino') { this.addLog('info', `${me.name} không ghé sòng bạc`); this.afterLanding(); } }, ROLL_IDLE_MS);
+    else if (this.step === 'festival') {
+      // treo máy ở ô Lễ hội: tự mở ở ô thu nhiều tiền thuê nhất
+      this.armTimer(() => {
+        if (this.step !== 'festival' || !me) return;
+        const cell = this.bestFestivalCell(me);
+        if (cell === null) this.afterLanding();
+        else this.openFestival(me, cell);
+      }, ROLL_IDLE_MS);
+    }
   }
 
   private armTimer(fn: () => void, onlineMs = this.turnMs): void {
@@ -1004,13 +1235,7 @@ export class TyPhuGame implements GameEngine {
   }
 
   private worth(p: TPlayer): number {
-    let w = p.cash;
-    for (const [i, owner] of Object.entries(this.owners)) {
-      if (owner !== p.id) continue;
-      const c = TYPHU_BOARD[Number(i)];
-      if (isTyPhuProperty(c)) w += c.price + (this.houses[Number(i)] ?? 0) * upgradeCostOf(Number(i));
-    }
-    return w;
+    return p.cash + assetValueOf(p.id, this.owners, this.houses);
   }
 
   private end(winner: TPlayer | null): void {

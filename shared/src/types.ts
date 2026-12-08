@@ -540,9 +540,10 @@ export interface TyPhuView {
   /**
    * upgrade: vừa dừng ở đất/ga của mình, được chọn nâng cấp ngay tại ô đó; debt: thiếu tiền, phải tự chọn bán nhà đất;
    * ticket: rút được thẻ Cơ hội "vé ra tù", chọn mua hay không.
+   * casino: dừng ở Sòng bạc, chọn cược Tài / Xỉu hoặc bỏ qua; festival: dừng ở ô Lễ hội, chọn đất của mình để mở lễ hội.
    * Đang ở tù mà tới lượt (step roll): phải trả tiền / dùng vé ra tù mới được đổ, hoặc chọn ở lại.
    */
-  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'ticket';
+  step: 'roll' | 'buy' | 'upgrade' | 'buyout' | 'manage' | 'wait' | 'debt' | 'ticket' | 'casino' | 'festival';
   dice: [number, number] | null;
   rollId: number;
   /** ô đang chờ quyết định mua (step buy) hoặc nâng cấp (step upgrade) */
@@ -555,8 +556,11 @@ export interface TyPhuView {
   turnSeconds: number;
   /** các dòng diễn biến gần nhất, mới nhất ở cuối */
   log: { id: number; kind: TyPhuLogKind; text: string }[];
-  /** thẻ vừa rút: good = thẻ Cơ hội (luôn tốt), không thì thẻ Rủi ro (luôn xấu) */
-  card: { id: number; text: string; good?: boolean } | null;
+  /**
+   * thẻ vừa rút: good = thẻ Cơ hội (luôn tốt), không thì thẻ Rủi ro (luôn xấu).
+   * `title` có khi đây là kết quả của ô đặc biệt (Tài Xỉu, Ngân hàng, Lễ hội) thay vì thẻ rút.
+   */
+  card: { id: number; text: string; good?: boolean; title?: string } | null;
   /** các khung hình mô phỏng cú lăn xúc xắc đang diễn ra (null khi đã xong) */
   roll: DiceRollView | null;
   /** tốc độ chơi (1, 2, 3): rút ngắn thời gian đi quân, chờ và thông báo */
@@ -573,6 +577,10 @@ export interface TyPhuView {
   buyoutOffer?: { cell: number; ownerId: string; price: number } | null;
   /** điểm đến hiện tại của ô Sân Bay (hiện trước ngay trên bàn cờ để người chơi tính chiến thuật) */
   airportDest?: number;
+  /** ô đang mở Lễ hội do người chơi chọn ở ô Lễ hội (tiền thuê x2) */
+  hostCell?: number | null;
+  /** số Bùa hộ mệnh mỗi người đang cất (miễn tiền thuê 1 lần) */
+  shields?: Record<string, number>;
 }
 
 // ================= Hành động trong game =================
@@ -600,6 +608,10 @@ export type GameAction =
   | { type: 'payJail' }
   | { type: 'useTicket' }
   | { type: 'stayJail' }
+  /** Cờ tỷ phú, ô Sòng bạc: cược `amount`$ vào cửa Tài hoặc Xỉu */
+  | { type: 'tp_taixiu'; side: 'tai' | 'xiu'; amount: number }
+  /** Cờ tỷ phú, ô Lễ hội: mở lễ hội ở ô `cell` của mình */
+  | { type: 'tp_festival'; cell: number }
   | { type: 'speed'; value: number }
   | { type: 'ms_night'; target?: string | null; target2?: string | null; save?: boolean; poison?: string | null }
   | { type: 'ms_wolfChat'; text: string }

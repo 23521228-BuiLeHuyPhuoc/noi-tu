@@ -48,7 +48,8 @@ const LOG_ICON: Record<TyPhuLogKind, string> = {
   bankrupt: iconUri('1f480'), start: iconUri('1f3c1'), build: iconUri('1f3d8'), tax: iconUri('1f4b8'), info: iconUri('2b50'),
 };
 
-export interface CardFx { id: number; text: string; title: string; at: number }
+/** thẻ đang lật giữa bàn: `good` = nền xanh (có lợi) / đỏ (có hại); `icon` thay biểu tượng mặc định (ô đặc biệt) */
+export interface CardFx { id: number; text: string; title: string; at: number; good?: boolean; icon?: string }
 
 export interface CenterProps {
   layout: CenterLayout;
@@ -117,6 +118,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
   const wobbleX = face.wobble ? Math.round(Math.cos(p.now / 40) * 4) : 0;
   const name = p.nameOf(id);
   const tix = g.tickets?.[id] ?? 0;
+  const shields = g.shields?.[id] ?? 0;
   const icons = (id in g.jail ? 15 : 0) + (cur ? 15 : 0);
   // chỗ cho tên: trừ avatar, khoảng cách, viền; chừa 1 dòng tiền ở dưới
   const textW = rect.w - (rect.h - 4) - 14 - icons;
@@ -131,7 +133,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
     <Pressable
       testID={`wealth-card-${id}`}
       accessibilityRole="button"
-      accessibilityLabel={`${p.nameOf(id)}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}`}
+      accessibilityLabel={`${p.nameOf(id)}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}${shields ? `, ${shields} bùa hộ mệnh` : ''}`}
       onPress={() => p.onPlayer(id)}
       style={[
         abs(rect), styles.wealth,
@@ -177,6 +179,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
               {/* số tiền không được co lại (trước đây có lúc bị co về 0 px nên mất chữ) */}
               <T testID={`wealth-cash-${id}`} numberOfLines={1} style={[styles.wCash, cashStyle, { flexShrink: 0 }]}>{fmt(g.cash[id] ?? 0)}$</T>
               {tix > 0 && <T testID={`ticket-${id}`} style={styles.wCash}> 🎫{tix > 1 ? tix : ''}</T>}
+              {shields > 0 && <T testID={`shield-${id}`} style={styles.wCash}> 🛡️{shields > 1 ? shields : ''}</T>}
             </>
           )}
           <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 2 }} />
@@ -263,7 +266,7 @@ function CardView({ p, layout }: { p: CenterProps; layout: CenterLayout }) {
   const r: Rect = { x: big.x + (big.w - bw) / 2, y: big.y + (big.h - bh) / 2, w: bw, h: bh };
   const angle = (1 - flip) * 180;
   const faceUp = angle < 90;
-  const chance = c.title === 'CƠ HỘI';
+  const chance = c.good ?? c.title.toUpperCase() === 'CƠ HỘI';
   const bg = chance ? '#B2F2BB' : '#FFC9C9';
   return (
     <View
@@ -278,7 +281,7 @@ function CardView({ p, layout }: { p: CenterProps; layout: CenterLayout }) {
       {faceUp ? (
         <View style={{ alignItems: 'center', gap: 4, transform: [{ scaleX: 1 }] }}>
           <T style={styles.cardTitle}>{c.title}</T>
-          <Image source={{ uri: chance ? iconUri('2753') : RISK_ICON }} style={{ width: 26, height: 26 }} />
+          <Image source={{ uri: c.icon ?? (chance ? iconUri('2753') : RISK_ICON) }} style={{ width: 26, height: 26 }} />
           <T style={styles.cardText}>{c.text}</T>
         </View>
       ) : (
@@ -299,6 +302,14 @@ export function TyPhuCenter(p: CenterProps) {
   const showBuyout = idle && p.myTurn && g.step === 'buyout' && !!g.buyoutOffer;
   const showEnd = idle && p.myTurn && (g.step === 'manage' || g.step === 'upgrade');
   const showDebt = idle && p.myTurn && g.step === 'debt';
+  const showCasino = idle && p.myTurn && g.step === 'casino';
+  const showFestival = idle && p.myTurn && g.step === 'festival';
+  const hostCell = g.hostCell ?? null;
+  const hostPill = hostCell !== null && TYPHU_BOARD[hostCell] ? (
+    <View testID="typhu-host-festival" style={styles.hostPill}>
+      <T numberOfLines={1} style={styles.hostTxt}>🎆 x2 {shortCellName(TYPHU_BOARD[hostCell].name)}</T>
+    </View>
+  ) : null;
   const timeTotal = Math.max(1, g.turnSeconds);
   const hot = !p.paused && p.left <= 5;
   const logs = L.logRows > 0 ? g.log.slice(-L.logRows) : [];
@@ -347,6 +358,7 @@ export function TyPhuCenter(p: CenterProps) {
             <T numberOfLines={1} style={styles.festTxt}>🎉 x2 {shortCellName(TYPHU_BOARD[g.festivalCell].name)}</T>
           </View>
         )}
+        {hostPill}
         <View style={{ flex: 1 }} />
         {p.isHost && (
           <Pressable testID="end-open" accessibilityRole="button" onPress={p.onEnd} hitSlop={8} style={[styles.miniBtn, { backgroundColor: C.paper }]}>
@@ -389,6 +401,7 @@ export function TyPhuCenter(p: CenterProps) {
                 <T numberOfLines={1} style={styles.festTxt}>🎉 x2 {shortCellName(TYPHU_BOARD[g.festivalCell].name)}</T>
               </View>
             )}
+            {L.header.h <= 0 && hostPill}
           </View>
         )}
         <View
@@ -405,16 +418,19 @@ export function TyPhuCenter(p: CenterProps) {
             canThrow={canThrow}
             onThrow={p.onThrow}
           />
-          {!L.wide && L.header.h <= 0 && g.mode === 'chaos_festival' && (
+          {!L.wide && L.header.h <= 0 && (g.mode === 'chaos_festival' || hostPill) && (
             <View pointerEvents="none" style={{ position: 'absolute', top: 4, left: 6, flexDirection: 'row', gap: 4 }}>
-              <View testID="typhu-jackpot" style={styles.jackpotPill}>
-                <T style={styles.jackpotTxt}>🎰 Hũ {fmt(g.jackpotPool ?? 0)}$</T>
-              </View>
-              {g.festivalCell !== null && g.festivalCell !== undefined && (
+              {g.mode === 'chaos_festival' && (
+                <View testID="typhu-jackpot" style={styles.jackpotPill}>
+                  <T style={styles.jackpotTxt}>🎰 Hũ {fmt(g.jackpotPool ?? 0)}$</T>
+                </View>
+              )}
+              {g.mode === 'chaos_festival' && g.festivalCell !== null && g.festivalCell !== undefined && (
                 <View testID="typhu-festival" style={styles.festPill}>
                   <T numberOfLines={1} style={styles.festTxt}>🎉 x2 {shortCellName(TYPHU_BOARD[g.festivalCell].name)}</T>
                 </View>
               )}
+              {hostPill}
             </View>
           )}
           {canThrow && <T style={styles.trayHint}>Vuốt để tung, hoặc chạm</T>}
@@ -423,10 +439,11 @@ export function TyPhuCenter(p: CenterProps) {
         <View style={styles.btnRow}>
           {showRoll ? (
             <Button testID="roll-btn" small title="Đổ xúc xắc" icon="🎲" style={styles.fillBtn} onPress={() => p.onAct('roll')} />
-          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showTicket ? (
+          ) : showBuy || showBuyout || showEnd || showDebt || showJail || showTicket || showCasino || showFestival ? (
             <T style={[styles.hint, { flex: 1 }]}>
               {showBuy ? 'Chọn mua hay bỏ qua ở bảng thông tin' : showBuyout ? 'Cơ hội Thâu Tóm 160% ở bảng giữa!' : showDebt ? 'Thiếu tiền: chọn nhà đất để bán ở bảng giữa'
-                : showJail ? 'Đang ở tù: trả tiền / dùng vé để đổ, hoặc ở lại' : showTicket ? 'Mua vé ra tù không?' : 'Chọn nâng cấp ở bảng thông tin'}
+                : showJail ? 'Đang ở tù: trả tiền / dùng vé để đổ, hoặc ở lại' : showTicket ? 'Mua vé ra tù không?'
+                : showCasino ? 'Chọn cửa Tài / Xỉu ở bảng giữa' : showFestival ? 'Chọn đất của bạn để mở lễ hội' : 'Chọn nâng cấp ở bảng thông tin'}
             </T>
           ) : (
             <T style={[styles.hint, { flex: 1 }]}>{p.dice.animating ? 'Đang đổ xúc xắc...' : p.moving ? 'Đang đi...' : cur && cur !== p.me ? `Chờ ${p.nameOf(cur)}...` : 'Chờ chút...'}</T>
@@ -472,6 +489,8 @@ const styles = StyleSheet.create({
   jackpotTxt: { fontSize: 10, fontWeight: '900', color: '#78350F' },
   festPill: { backgroundColor: '#FCE7F3', borderWidth: 1.5, borderColor: '#DB2777', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, maxWidth: 110 },
   festTxt: { fontSize: 10, fontWeight: '900', color: '#9D174D' },
+  hostPill: { backgroundColor: '#EDE9FE', borderWidth: 1.5, borderColor: '#7C3AED', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, maxWidth: 110 },
+  hostTxt: { fontSize: 10, fontWeight: '900', color: '#5B21B6' },
   miniBtn: {
     backgroundColor: C.gold, borderWidth: 2, borderColor: C.ink, borderRadius: 9, paddingHorizontal: 8, height: 24, justifyContent: 'center',
   },

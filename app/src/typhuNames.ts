@@ -7,8 +7,9 @@ export const TYPHU_SHORT_NAMES: Record<string, string> = {
   'Ga miền Nam': 'Ga Nam',
   'Công ty điện': 'Điện',
   'Công ty nước': 'Nước',
-  'Thuế thu nhập': 'Thuế',
-  'Thuế xa xỉ': 'Thuế',
+  'Thuế lũy tiến': 'Thuế',
+  'Ngân hàng': 'Ngân hàng',
+  'Trạm BOT': 'BOT',
 };
 
 export const shortCellName = (name: string) => TYPHU_SHORT_NAMES[name] ?? name;

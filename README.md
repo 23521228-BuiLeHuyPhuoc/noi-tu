@@ -3,7 +3,7 @@
 Đại tiệc game party & co-op đa người chơi ngay trên trình duyệt điện thoại & máy tính: **19 trò chơi** hỗ trợ tới **12 người / phòng**, giao diện **Mobile-First 4 Fragment** siêu mượt (chống lag GPU & chống bôi đen label cảm ứng), mời bằng link hoặc mã 6 ký tự:
 - 🔤 **Nối từ** & 🇬🇧 **Nối từ Anh** (1–8 người — 4 cấp độ khó tới *Địa Ngục 4s*, luật *Danh từ / Động từ / Tính từ / Cấm lặp chữ đầu* & Combo Streak)
 - 🦀 **Bầu cua** (1–12 người — Chế độ *Lộc Trời ×2/×3 & Bão Tam Hoa*, đặt nhanh *Đặt lại / Gấp x2 / Tất tay*)
-- 🏦 **Cờ tỷ phú** (2–6 người — Icon *Nhà tù / Vào tù* chuẩn Game-Icons/Fluent 3D, **ô Sân Bay hiện sẵn thành phố bay tới trước khi dẫm**, kèm chế độ *Lễ Hội x2, Hũ Độc Đắc & Mua Đứt 160%*)
+- 🏦 **Cờ tỷ phú** (2–6 người — Icon *Nhà tù / Vào tù* chuẩn Game-Icons/Fluent 3D, **ô Sân Bay hiện sẵn thành phố bay tới trước khi dẫm**, ô mới *Sòng bạc Tài Xỉu, Lễ hội x2, Ngân hàng, Trạm BOT, Thuế lũy tiến*, kèm chế độ *Lễ Hội x2, Hũ Độc Đắc & Mua Đứt 160%*)
 - 🐺 **Ma Sói (Bố cục chuẩn Wolvesville)** (4–12 người — Lưới làng đánh số `#1..#12` chạm trực tiếp để Bỏ phiếu / Cắn / Soi + Khung Chat Làng & Kênh Sói luôn hiển thị ở nửa dưới màn hình di động)
 - 🕵️ **Ai là gián điệp 2.0** (3–12 người — 160 cặp từ, duy nhất 1 hàng nghi phạm + Luồng lời khai & chat hợp nhất, **Pha Biện Minh + Phán Quyết** và **Lật Mở Từ Khóa Cuối Ván**)
 - 🎨 **Vẽ & Đoán** (2–12 người — Bảng vẽ vector đa màu, 180+ từ, AI Họa Sĩ Máy vẽ mượt 55+ bức tranh đa sắc)
@@ -46,6 +46,7 @@ noi-tu/
 2. **Nối từ Anh (`wordchain_en`, 1–8 người)**: Kho 210.987 từ tiếng Anh, dịch ngược bộ gõ Telex/VNI, giải nghĩa tiếng Việt + IPA, hỗ trợ đầy đủ 4 độ khó & luật từ loại.
 3. **Bầu cua (`baucua`, 1–12 người, xu ảo)**: Chế độ Cổ điển hoặc **Lộc Trời ×2/×3 & Bão Tam Hoa**, thống kê tần suất Nóng/Lạnh và nút cược nhanh Đặt lại / Gấp x2 / Tất tay.
 4. **Cờ tỷ phú (`typhu`, 2–6 người)**: Bàn 40 ô Việt Nam 3D/2D với icon *Nhà tù / Vào tù* chuẩn studio, **ô Sân Bay báo trước điểm đến chuyến bay ngay trên mặt bàn**, kèm chế độ **Lễ Hội x2 tiền thuê, Hũ Độc Đắc gom thuế phạt & Thâu Tóm Mua Đứt 160%**.
+   Ô đặc biệt: **Thuế lũy tiến** (nộp 10% tổng tài sản, ít nhất 50$), **Sòng bạc** (cược 100/300/500$ Tài hay Xỉu với 3 xúc xắc, ra bão thì nhà cái ăn), **Lễ hội** (chọn đất của mình, tiền thuê x2 tới khi có lễ hội mới), **Ngân hàng** (lãi 10% tiền mặt, 50–300$), **Trạm BOT** (đi ngang mất 30$, đứng chắn trạm phạt 150$). Thẻ mới: Bùa hộ mệnh miễn thuê 1 lần, Khách thuê trả trước, Về thẳng Xuất phát / Bão sập nhà, Bị móc túi 10%, Khao cả bàn trà sữa.
 5. **Ma Sói — Bản Wolvesville (`masoi`, 4–12 người)**: Lưới 12–16 ô đất dân làng đánh số `#1..#12` chạm trực tiếp để thực hiện quyền năng Đêm / Bỏ phiếu Ngày, kèm **Khung Chat Làng + Kênh Sói** luôn hiển thị cố định ở nửa dưới màn hình điện thoại.
 6. **Ai là gián điệp 2.0 (`giandiep`, 3–12 người)**: 160 cặp từ tiếng Việt, duy nhất 1 hàng nghi phạm, luồng lời khai & thảo luận hợp nhất, bổ sung **Pha Biện Minh (`15s`) + Phán Quyết Trục Xuất / Tha Bổng (`12s`)** và **Lật Mở Toàn Bộ Từ Khóa Cuối Ván**.
 7. **Vẽ & Đoán (`ve_doan`, 2–12 người)**: Bảng vẽ vector đa màu sắc mượt mà, gợi ý chữ cái dần theo thời gian, AI Họa Sĩ Máy vẽ từng nét trực quan trên **55+ chủ đề minh họa đa sắc**.

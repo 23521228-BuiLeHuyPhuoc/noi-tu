@@ -1,6 +1,6 @@
 import { TYPHU_BOARD, type TyPhuCell } from '../../shared/src/typhu';
 import { TWEMOJI } from './typhuIcons';
-import { AIRPORT_ICON, RISK_ICON } from './typhuPictos';
+import { AIRPORT_ICON, RISK_ICON, SPECIAL_ICON } from './typhuPictos';
 
 /** Mã Twemoji cho từng địa danh / loại ô (xem thư mục app/assets/typhu-icons). */
 const LAND_ICON: Record<string, string> = {
@@ -41,8 +41,10 @@ export function iconCodeOf(c: TyPhuCell): string {
 }
 
 export const iconUri = (code: string): string => TWEMOJI[code];
-// Sân bay và Rủi ro không có trong bộ Twemoji đóng gói: dùng hình tự vẽ
-export const ICON_BY_CELL: string[] = TYPHU_BOARD.map((c) => (c.kind === 'airport' ? AIRPORT_ICON : c.kind === 'community' ? RISK_ICON : iconUri(iconCodeOf(c))));
+// Sân bay, Rủi ro và các ô đặc biệt mới không có trong bộ Twemoji đóng gói: dùng bộ biểu tượng Fluent
+export const ICON_BY_CELL: string[] = TYPHU_BOARD.map((c) => (
+  c.kind === 'airport' ? AIRPORT_ICON : c.kind === 'community' ? RISK_ICON : SPECIAL_ICON[c.kind] ?? iconUri(iconCodeOf(c))
+));
 export const FX_ICON = {
   coin: iconUri('1fa99'), bag: iconUri('1f4b0'), bill: iconUri('1f4b5'), siren: iconUri('1f6a8'),
   house: iconUri('1f3e0'), hotel: iconUri('1f3e8'), skull: iconUri('1f480'), dice: iconUri('1f3b2'),

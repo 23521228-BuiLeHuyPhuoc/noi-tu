@@ -12,7 +12,16 @@ export type TyPhuCell =
   | { kind: 'community'; name: string }
   | { kind: 'station'; name: string; price: number }
   | { kind: 'utility'; name: string; price: number }
-  | { kind: 'tax'; name: string; amount: number }
+  /** thuế: nộp `amount`$; có `rate` thì là thuế lũy tiến = `rate` × tổng tài sản (tiền + đất + nhà), `amount` là mức tối thiểu */
+  | { kind: 'tax'; name: string; amount: number; rate?: number }
+  /** Sòng bạc: đặt cược Tài / Xỉu, tung 3 xúc xắc (ra bộ ba thì nhà cái ăn hết) */
+  | { kind: 'casino'; name: string }
+  /** Lễ hội: chọn 1 đất / ga / công ty của mình mở lễ hội, tiền thuê ở đó x2 tới khi có lễ hội mới */
+  | { kind: 'festival'; name: string }
+  /** Ngân hàng: nhận lãi theo số tiền mặt đang có */
+  | { kind: 'bank'; name: string }
+  /** Trạm BOT: đi ngang qua mất `pass`$, dừng ngay trạm mất `amount`$ */
+  | { kind: 'toll'; name: string; pass: number; amount: number }
   | { kind: 'land'; name: string; group: TyPhuGroup; price: number; rent: number };
 
 export const TYPHU_GROUPS: Record<TyPhuGroup, { color: string; house: number; name: string }> = {
@@ -37,7 +46,7 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   land('Cà Mau', 'nau', 60),
   { kind: 'community', name: 'Rủi ro' },
   land('Bạc Liêu', 'nau', 60),
-  { kind: 'tax', name: 'Thuế thu nhập', amount: 200 },
+  { kind: 'tax', name: 'Thuế lũy tiến', amount: 50, rate: 0.1 },
   { kind: 'station', name: 'Ga miền Tây', price: 200 },
   land('Châu Đốc', 'troi', 100),
   { kind: 'chance', name: 'Cơ hội' },
@@ -50,12 +59,12 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   land('Phan Thiết', 'hong', 160),
   { kind: 'station', name: 'Ga miền Trung', price: 200 },
   land('Huế', 'cam', 180),
-  { kind: 'community', name: 'Rủi ro' },
+  { kind: 'casino', name: 'Sòng bạc' },
   land('Hội An', 'cam', 180),
   land('Đà Nẵng', 'cam', 200),
   { kind: 'airport', name: 'Sân bay' },
   land('Hạ Long', 'do', 220),
-  { kind: 'chance', name: 'Cơ hội' },
+  { kind: 'festival', name: 'Lễ hội' },
   land('Hải Phòng', 'do', 220),
   land('Sa Pa', 'do', 240),
   { kind: 'station', name: 'Ga miền Bắc', price: 200 },
@@ -66,12 +75,12 @@ export const TYPHU_BOARD: TyPhuCell[] = [
   { kind: 'gotojail', name: 'Vào tù' },
   land('Biên Hòa', 'luc', 300),
   land('Bình Dương', 'luc', 300),
-  { kind: 'community', name: 'Rủi ro' },
+  { kind: 'bank', name: 'Ngân hàng' },
   land('Vũng Tàu', 'luc', 320),
   { kind: 'station', name: 'Ga miền Nam', price: 200 },
   { kind: 'chance', name: 'Cơ hội' },
   land('Hà Nội', 'lam', 350),
-  { kind: 'tax', name: 'Thuế xa xỉ', amount: 100 },
+  { kind: 'toll', name: 'Trạm BOT', pass: 30, amount: 150 },
   land('Sài Gòn', 'lam', 400),
 ];
 
@@ -121,8 +130,48 @@ export const TYPHU_STATION_UPGRADE = 100;
 export const TYPHU_AIRPORT = 20;
 export const TYPHU_TURN_SECONDS = 20;
 export const TYPHU_SPEEDS = [1, 2, 3] as const;
+/** Sòng bạc: các mức cược Tài Xỉu (chỉ cược bằng tiền mặt đang có) */
+export const TYPHU_CASINO_BETS = [100, 300, 500] as const;
+export type TyPhuTaiXiu = 'tai' | 'xiu';
+/** Ngân hàng: lãi 10% tiền mặt, ít nhất 50$, nhiều nhất 300$ */
+export const TYPHU_BANK_RATE = 0.1;
+export const TYPHU_BANK_MIN = 50;
+export const TYPHU_BANK_MAX = 300;
 /** hệ số tiền thuê theo số nhà (1..4) */
 export const TYPHU_HOUSE_MULT = [2, 4, 6, 9];
+
+/** làm tròn tới hàng chục */
+const round10 = (n: number) => Math.round(n / 10) * 10;
+
+/** tiền lãi khi dừng ở Ngân hàng với `cash` tiền mặt */
+export function bankInterest(cash: number): number {
+  return Math.min(TYPHU_BANK_MAX, Math.max(TYPHU_BANK_MIN, round10(Math.max(0, cash) * TYPHU_BANK_RATE)));
+}
+
+/** số tiền phải nộp ở ô thuế `cell` khi tổng tài sản là `worth` (thuế cố định thì bỏ qua `worth`) */
+export function taxDue(cell: number, worth: number): number {
+  const c = TYPHU_BOARD[cell];
+  if (c?.kind !== 'tax') return 0;
+  return c.rate ? Math.max(c.amount, round10(Math.max(0, worth) * c.rate)) : c.amount;
+}
+
+/** Tài (11-17), Xỉu (4-10); ba mặt giống nhau là "bão": nhà cái ăn cả hai cửa */
+export function taiXiuOf(dice: readonly number[]): TyPhuTaiXiu | 'triple' {
+  if (dice.length === 3 && dice[0] === dice[1] && dice[1] === dice[2]) return 'triple';
+  return dice.reduce((s, d) => s + d, 0) >= 11 ? 'tai' : 'xiu';
+}
+
+/** giá trị đất + nhà/sao (theo giá mua) của một người chơi, chưa tính tiền mặt */
+export function assetValueOf(playerId: string, owners: Record<number, string>, houses: Record<number, number>): number {
+  let v = 0;
+  for (const [k, owner] of Object.entries(owners)) {
+    const i = Number(k);
+    const c = TYPHU_BOARD[i];
+    if (owner !== playerId || !c || !isTyPhuProperty(c)) continue;
+    v += c.price + (houses[i] ?? 0) * upgradeCostOf(i);
+  }
+  return v;
+}
 
 export function groupCells(group: TyPhuGroup): number[] {
   return TYPHU_BOARD.flatMap((c, i) => (c.kind === 'land' && c.group === group ? [i] : []));

@@ -10,6 +10,7 @@ import type { EngineContext } from '../src/games/engine';
 import type { GameResult, TyPhuView } from '../../shared/src/types';
 import {
   TYPHU_BOARD, TYPHU_GROUPS, TYPHU_JAIL, TYPHU_JAIL_FINE, TYPHU_JAIL_MAX, TYPHU_JAIL_TICKET, TYPHU_MAX_HOUSES, TYPHU_PASS_START, TYPHU_SIZE,
+  bankInterest,
   groupCells, isTyPhuProperty, liquidValueOf, maxLevelOf, rentOf, stationRent, suggestSales, upgradeCostOf, utilityRent,
 } from '../../shared/src/typhu';
 import { smallDict } from './helpers';
@@ -190,10 +191,16 @@ function playAudited(n: number, seed: number) {
         // chủ đang ngồi tù: không thu tiền thuê
         if (newLogs.some((l) => l.kind === 'rent')) fail(`chủ ${owner} đang ở tù mà vẫn thu tiền thuê ${c.name}`);
         if (a.cash[owner] !== before.cash[owner]) fail('chủ đang ở tù mà tiền vẫn đổi');
+      } else if (isTyPhuProperty(c) && owner && owner !== cur && (before.shields?.[cur] ?? 0) > 0) {
+        // có Bùa hộ mệnh: tự dùng, không mất tiền thuê
+        if (newLogs.some((l) => l.kind === 'rent')) fail(`có Bùa hộ mệnh mà vẫn trả tiền thuê ${c.name}`);
+        if ((a.shields?.[cur] ?? 0) !== (before.shields?.[cur] ?? 0) - 1) fail('dùng Bùa hộ mệnh mà không trừ bùa');
       } else if (isTyPhuProperty(c) && owner && owner !== cur && !a.bankrupt.includes(cur)) {
         const count = Object.entries(before.owners).filter(([k, o]) => o === owner && TYPHU_BOARD[Number(k)].kind === c.kind).length;
         const full = c.kind === 'land' && groupCells(c.group).every((k) => before.owners[k] === owner);
-        const rent = c.kind === 'station' ? stationRent(count, before.houses[land] ?? 0) : c.kind === 'utility' ? utilityRent(count, sum) : rentOf(land, before.houses[land] ?? 0, full);
+        const base = c.kind === 'station' ? stationRent(count, before.houses[land] ?? 0) : c.kind === 'utility' ? utilityRent(count, sum) : rentOf(land, before.houses[land] ?? 0, full);
+        // ô đang mở Lễ hội: tiền thuê x2
+        const rent = before.hostCell === land ? base * 2 : base;
         const log = newLogs.find((l) => l.kind === 'rent');
         if (!log) fail(`dừng ở ${c.name} của ${owner} mà không trả tiền thuê`);
         else if (!log.text.includes(` ${rent.toLocaleString('vi-VN')}$`)) fail(`tiền thuê ${c.name} phải ${rent}: "${log.text}"`);
@@ -211,6 +218,14 @@ function playAudited(n: number, seed: number) {
         mayRollAgain = false;
       } else if (c.kind === 'start') {
         if (a.cash[cur] > before.cash[cur]) fail('dừng đúng Xuất phát mà vẫn được tiền');
+      } else if (c.kind === 'bank') {
+        const gain = bankInterest(before.cash[cur]);
+        if (!newLogs.some((l) => l.text.includes(`lãi ngân hàng ${gain.toLocaleString('vi-VN')}$`))) fail(`dừng Ngân hàng với ${before.cash[cur]}$ phải nhận lãi ${gain}`);
+      } else if (c.kind === 'casino') {
+        if ((a.cash[cur] >= 100) !== (a.step === 'casino')) fail(`dừng Sòng bạc với ${a.cash[cur]}$ mà bước là ${a.step}`);
+      } else if (c.kind === 'festival') {
+        const hasLand = Object.values(a.owners).includes(cur);
+        if (hasLand !== (a.step === 'festival')) fail(`dừng Lễ hội (có đất: ${hasLand}) mà bước là ${a.step}`);
       } else if (c.kind === 'airport') {
         if (!newLogs.some((l) => l.text.includes('lên máy bay'))) fail('dừng Sân bay mà không bay');
         if (cur in a.jail) mayRollAgain = false;
@@ -227,6 +242,28 @@ function playAudited(n: number, seed: number) {
       if (x.movement) { settle(); continue; }
       if (x.step === 'debt') { resolveDebt(); continue; }
       if (x.step === 'ticket') { g.action(cur, { type: x.cash[cur] >= 300 && bot() < 0.6 ? 'buy' : 'skip' }); continue; }
+      if (x.step === 'casino') {
+        if (g.action(cur, { type: 'tp_taixiu', side: 'tai', amount: 777 }).ok) fail('cược mức không có vẫn được');
+        if (x.cash[cur] >= 400 && bot() < 0.6) {
+          const side = bot() < 0.5 ? 'tai' : 'xiu';
+          if (!g.action(cur, { type: 'tp_taixiu', side, amount: 100 }).ok) fail('cược Tài Xỉu hợp lệ bị từ chối');
+          const z = v();
+          const won = z.card?.good === true;
+          if (z.cash[cur] !== x.cash[cur] + (won ? 100 : -100)) fail(`Tài Xỉu ${won ? 'thắng' : 'thua'} mà tiền ${x.cash[cur]}->${z.cash[cur]}`);
+          transcript.push(`${cur} cược Tài Xỉu: ${z.card?.text}`);
+        } else g.action(cur, { type: 'skip' });
+        continue;
+      }
+      if (x.step === 'festival') {
+        const mine = Object.keys(x.owners).map(Number).filter((i) => x.owners[i] === cur);
+        const other = Object.keys(x.owners).map(Number).find((i) => x.owners[i] !== cur);
+        if (other !== undefined && g.action(cur, { type: 'tp_festival', cell: other }).ok) fail('mở lễ hội ở đất người khác vẫn được');
+        const pick = mine[Math.floor(bot() * mine.length)];
+        if (!g.action(cur, { type: 'tp_festival', cell: pick }).ok) fail('mở lễ hội ở đất của mình bị từ chối');
+        if (v().hostCell !== pick) fail('mở lễ hội xong mà ô lễ hội không đổi');
+        transcript.push(`${cur} mở lễ hội ở ${TYPHU_BOARD[pick].name}`);
+        continue;
+      }
       if (x.step === 'buy') {
         const c = TYPHU_BOARD[x.pendingBuy!];
         const price = isTyPhuProperty(c) ? c.price : 0;
@@ -266,6 +303,7 @@ function playAudited(n: number, seed: number) {
     // bất biến
     for (const id of y.order) if (y.cash[id] < 0) fail(`${id} âm tiền`);
     for (const [k, h] of Object.entries(y.houses)) if (h && !y.owners[Number(k)]) fail('nhà trên đất không chủ');
+    if (y.hostCell !== null && y.hostCell !== undefined && !y.owners[y.hostCell]) fail('lễ hội ở ô không có chủ');
   }
   if (!finished.length) {
     settle();

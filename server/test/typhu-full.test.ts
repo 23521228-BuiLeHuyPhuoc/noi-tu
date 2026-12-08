@@ -65,7 +65,8 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     (g as unknown as { players: { pos: number }[] }).players[0].pos = sg - 4;
     push(1, 3);
     g.action('p0', { type: 'roll' }); settle();
-    expect(v().cash.p0).toBe(1500 - rentOf(sg, 1, true));
+    // đi ngang ô 38 Trạm BOT mất 30$ rồi mới tới Sài Gòn
+    expect(v().cash.p0).toBe(1500 - 30 - rentOf(sg, 1, true));
     expect(v().cash.p1).toBe(1500 + rentOf(sg, 1, true));
     expect(rentOf(sg, TYPHU_MAX_HOUSES, true)).toBe(c.rent * 9 * 2); // đủ bộ màu: luôn x2
   });
@@ -99,37 +100,37 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     expect(b.v().houses[3] ?? 0).toBe(0);
   });
 
-  it('thuế nộp ngân hàng; dừng đúng Xuất phát thì không được đồng nào', () => {
+  it('thuế lũy tiến 10% tài sản nộp ngân hàng; dừng đúng Xuất phát thì không được đồng nào', () => {
     const { g, v, pl, settle, push } = make(2);
-    push(1, 3); // ô 4: thuế thu nhập 200
+    push(1, 3); // ô 4: thuế lũy tiến 10% của 1.500$
     g.action('p0', { type: 'roll' }); settle();
-    expect(v().cash.p0).toBe(1300);
+    expect(v().cash.p0).toBe(1350);
     expect(v().cash.p1).toBe(1500);
     vi.advanceTimersByTime(3000);
     pl(1).pos = 37;
     push(1, 2); // tới đúng ô 0 Xuất phát
     g.action('p1', { type: 'roll' }); settle();
     expect(v().pos.p1).toBe(0);
-    expect(v().cash.p1).toBe(1500);
+    expect(v().cash.p1).toBe(1500 - 30); // chỉ mất phí đi ngang Trạm BOT
   });
 
   it('thiếu tiền thì KHÔNG tự bán: chờ người chơi chọn bán từng cấp nhà', () => {
     const { g, v, pl, own, settle, push } = make(2);
     const nau = groupCells('nau');
     own(nau, 'p0', 2);
-    pl(0).cash = 120;
-    push(1, 3); // tới ô Thuế thu nhập 200
+    pl(0).cash = 80;
+    pl(0).pos = 34;
+    push(1, 3); // tới ô 38 Trạm BOT: đứng chắn trạm phạt 150
     g.action('p0', { type: 'roll' }); settle();
     expect(v().step).toBe('debt');
     expect(nau.reduce((s, i) => s + (v().houses[i] ?? 0), 0)).toBe(4);
     g.action('p0', { type: 'sell', cell: nau[1] });
     g.action('p0', { type: 'sell', cell: nau[1] });
-    expect(v().step).toBe('debt'); // 120 + 25 + 25 = 170: chưa đủ thì vẫn chờ bán tiếp
-    expect(v().cash.p0).toBe(170);
-    g.action('p0', { type: 'sell', cell: nau[0] });
-    g.action('p0', { type: 'sell', cell: nau[0] }); // 220: đủ thì tự trả
+    expect(v().step).toBe('debt'); // 80 + 25 + 25 = 130: chưa đủ thì vẫn chờ bán tiếp
+    expect(v().cash.p0).toBe(130);
+    g.action('p0', { type: 'sell', cell: nau[0] }); // 155: đủ thì tự trả
     expect(v().step).toBe('wait');
-    expect(v().cash.p0).toBe(20);
+    expect(v().cash.p0).toBe(5);
     expect(nau.map((i) => v().owners[i])).toEqual(['p0', 'p0']);
   });
 
@@ -186,7 +187,8 @@ describe('Cờ tỷ phú: luật đầy đủ', () => {
     expect(v().debt?.to).toBe('p1');
     g.action('p0', { type: 'sell', cell: 1 });
     expect(pl(0).bankrupt).toBe(true);
-    expect(v().cash.p1).toBe(1500 + 80);
+    // 50 - 30 phí đi ngang Trạm BOT + 30 bán Cà Mau: chủ nợ nhận hết 50
+    expect(v().cash.p1).toBe(1500 + 50);
     expect(v().owners[1]).toBeUndefined();
   });
 
