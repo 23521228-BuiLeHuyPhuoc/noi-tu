@@ -1,5 +1,5 @@
 import { Image } from '../components/Image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { PLAYER_COLORS, type RoomState, type TyPhuView } from '../../../shared/src/types';
 import {
@@ -94,7 +94,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const [portalFocus, setPortalFocus] = useState<number | null>(null);
   // ô bàn cờ được memo nên giữ nguyên 1 hàm onPress, đổi việc nó làm qua ref (xem ô / chọn chỗ đáp)
   const cellPressRef = useRef<(i: number) => void>(setDetail);
-  const onCellPress = useMemo(() => (i: number) => cellPressRef.current(i), []);
+  const onCellPress = useCallback((i: number) => cellPressRef.current(i), []);
   const [throwAt, setThrowAt] = useState<string | null>(null);
   const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null);
 
@@ -542,9 +542,14 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const portalCell = !portalCells ? null
     : portalFocus !== null && portalCells.includes(portalFocus) ? portalFocus
     : portalCells.reduce((best, i) => (portalRowOf(g, me, i).rank > portalRowOf(g, me, best).rank ? i : best), portalCells[0]);
-  cellPressRef.current = portalCells
-    ? (i) => { if (portalCells.includes(i)) { play('pop'); setPortalFocus(i); } }
-    : setDetail;
+  // không ghi ref lúc render (luật React): đổi việc của onPress trong effect, chỉ khi danh sách ô đổi
+  const portalKey = portalCells ? portalCells.join(',') : '';
+  useEffect(() => {
+    const cells = portalKey ? portalKey.split(',').map(Number) : null;
+    cellPressRef.current = cells
+      ? (i) => { if (cells.includes(i)) { play('pop'); setPortalFocus(i); } }
+      : setDetail;
+  }, [portalKey]);
   const sellNeed = g.step === 'debt' && g.debt ? g.debt.amount - myCash
     : g.step === 'buy' && pending && isTyPhuProperty(pending) ? pending.price - myCash
     : g.step === 'upgrade' && g.pendingBuy !== null ? upgradeCostOf(g.pendingBuy) - myCash

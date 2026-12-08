@@ -344,7 +344,8 @@ function playAudited(n: number, seed: number, shuffleBoard = false) {
         continue;
       }
       if (x.step === 'casino') {
-        if (g.action(cur, { type: 'tp_taixiu', side: 'tai', amount: 777 }).ok) fail('cược mức không có vẫn được');
+        // nhiều hơn tiền mặt đang có thì chắc chắn không phải mức cược nào (777$ có thể trùng mức tất tay)
+        if (g.action(cur, { type: 'tp_taixiu', side: 'tai', amount: x.cash[cur] + 1 }).ok) fail('cược mức không có vẫn được');
         if (x.cash[cur] >= 400 && bot() < 0.6) {
           const side = bot() < 0.5 ? 'tai' : 'xiu';
           const bets = casinoBets(x.cash[cur]);
