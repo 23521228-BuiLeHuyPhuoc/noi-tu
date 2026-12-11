@@ -10,7 +10,8 @@ export type TyPhuCell =
   | { kind: 'chance'; name: string }
   /** ô Rủi ro: chỉ rút thẻ xấu (ô Cơ hội chỉ rút thẻ tốt) */
   | { kind: 'community'; name: string }
-  | { kind: 'station'; name: string; price: number }
+  /** unit: tiền thuê mỗi ga cùng chủ, house: giá 1 sao (chỉ có khi bão giá, bình thường 50$ / 100$) */
+  | { kind: 'station'; name: string; price: number; unit?: number; house?: number }
   /** Tòa án: chọn 1 đối thủ để kiện, mỗi bên tung 2 xúc xắc, bên thua bồi thường bên kia 30% tổng tài sản của mình (hòa thì thôi) */
   | { kind: 'court'; name: string }
   /** Cổng dịch chuyển: chọn 1 ô bất kỳ (trừ Ngân hàng) để bay tới ngay, không tính qua Xuất phát; không thích thì đứng yên */
@@ -132,14 +133,39 @@ export function setTyPhuBoard(board: readonly TyPhuCell[]): void {
  * Đất mang theo tên, giá, tiền thuê và giá nhà của nó; còn màu (bộ) lấy theo vị trí đặt xuống,
  * nên các ô liền nhau vẫn là một bộ như cũ.
  */
-export function typhuBoardOf(layout?: readonly number[] | null): readonly TyPhuCell[] {
-  if (!layout || layout.length !== TYPHU_TEMPLATE.length) return TYPHU_TEMPLATE;
-  return layout.map((k, pos) => {
+export function typhuBoardOf(layout?: readonly number[] | null, inflation = 0): readonly TyPhuCell[] {
+  const board = !layout || layout.length !== TYPHU_TEMPLATE.length ? TYPHU_TEMPLATE : layout.map((k, pos) => {
     const c = TYPHU_TEMPLATE[k] ?? TYPHU_TEMPLATE[0];
     const slot = TYPHU_TEMPLATE[pos];
     if (c.kind !== 'land' || slot.kind !== 'land') return c;
     return { ...c, group: slot.group, house: c.house ?? TYPHU_GROUPS[c.group].house };
   });
+  return inflation > 0 ? board.map((c) => inflate(c, inflation)) : board;
+}
+
+// ---------- Bão giá ----------
+
+/** Bão giá: từ vòng này trở đi, cứ TYPHU_INFLATION_EVERY vòng thì đất, nhà, ga và tiền thuê tăng TYPHU_INFLATION_RATE */
+export const TYPHU_INFLATION_FROM = 10;
+export const TYPHU_INFLATION_EVERY = 5;
+export const TYPHU_INFLATION_RATE = 0.2;
+
+/** số lần bão giá đã xảy ra tính tới vòng `round` (vòng đầu là 1) */
+export function inflationLevel(round: number): number {
+  return round < TYPHU_INFLATION_FROM ? 0 : Math.floor((round - TYPHU_INFLATION_FROM) / TYPHU_INFLATION_EVERY) + 1;
+}
+
+/** giá đang gấp mấy lần lúc đầu sau `level` lần bão giá */
+export function inflationMult(level: number): number {
+  return (1 + TYPHU_INFLATION_RATE) ** level;
+}
+
+/** ô `c` sau `level` lần bão giá: giá mua, tiền thuê và giá nhà / sao cùng tăng (làm tròn hàng chục) */
+function inflate(c: TyPhuCell, level: number): TyPhuCell {
+  const up = (n: number) => Math.round((n * inflationMult(level)) / 10) * 10;
+  if (c.kind === 'land') return { ...c, price: up(c.price), rent: up(c.rent), house: up(c.house ?? TYPHU_GROUPS[c.group].house) };
+  if (c.kind === 'station') return { ...c, price: up(c.price), unit: up(50), house: up(100) };
+  return c;
 }
 
 /**
@@ -189,7 +215,12 @@ export function isTyPhuProperty(cell: TyPhuCell): cell is Extract<TyPhuCell, { p
   return cell.kind === 'land' || cell.kind === 'station';
 }
 /** tiền thuê ga: 50$ × số ga cùng chủ (1 ga 50, 2 ga 100, 3 ga 150, đủ 4 ga 200 = gấp 4), mỗi sao của ga đó nhân đôi */
-export function stationRent(count: number, stars = 0): number { return count > 0 ? 50 * count * 2 ** stars : 0; }
+export function stationRent(count: number, stars = 0): number { return count > 0 ? stationUnit() * count * 2 ** stars : 0; }
+/** tiền thuê cho mỗi ga cùng chủ trên bàn đang dùng (bình thường 50$, bão giá thì tăng) */
+export function stationUnit(): number {
+  const s = activeBoard.find((c) => c.kind === 'station');
+  return s?.kind === 'station' ? s.unit ?? 50 : 50;
+}
 
 export const TYPHU_SIZE = TYPHU_BOARD.length;
 export const TYPHU_JAIL = 10;
@@ -338,7 +369,7 @@ export function maxLevelOf(cell: number): number {
 /** giá nâng 1 cấp (1 nhà ở đất, 1 sao ở ga) */
 export function upgradeCostOf(cell: number): number {
   const c = TYPHU_BOARD[cell];
-  return c?.kind === 'land' ? c.house ?? TYPHU_GROUPS[c.group].house : c?.kind === 'station' ? TYPHU_STATION_UPGRADE : 0;
+  return c?.kind === 'land' ? c.house ?? TYPHU_GROUPS[c.group].house : c?.kind === 'station' ? c.house ?? TYPHU_STATION_UPGRADE : 0;
 }
 
 /** bán lại cho ngân hàng (đất, nhà, sao ga) được chừng này phần giá mua */
@@ -494,4 +525,19 @@ export function courtStake(worth: number): number {
 /** các ô Cổng dịch chuyển cho bay tới: mọi ô trừ chính cổng và Ngân hàng (lãi 50-60% thì ai cũng chọn) */
 export function portalCells(): number[] {
   return TYPHU_BOARD.flatMap((c, i) => (c.kind === 'portal' || c.kind === 'bank' ? [] : [i]));
+}
+
+// ---------- Hồn ma báo oán ----------
+
+/** Phá sản thành ma: giật chừng này phần tiền mặt của nạn nhân (ít nhất TYPHU_HAUNT_MIN, không quá số đang có) */
+export const TYPHU_HAUNT_RATE = 0.05;
+export const TYPHU_HAUNT_MIN = 50;
+/** Kéo lùi chừng này ô (không lùi qua Xuất phát) */
+export const TYPHU_HAUNT_PULL = 2;
+/** steal: giật tiền mặt; pull: kéo lùi; blackout: cúp điện 1 ô, hết vòng sau mới thu thuê lại được */
+export type TyPhuHaunt = 'steal' | 'pull' | 'blackout';
+
+/** số tiền hồn ma giật được của người đang có `cash` tiền mặt */
+export function hauntLoot(cash: number): number {
+  return Math.min(Math.max(0, cash), pctOf(cash, TYPHU_HAUNT_RATE, TYPHU_HAUNT_MIN));
 }

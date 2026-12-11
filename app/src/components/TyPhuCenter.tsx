@@ -1,7 +1,7 @@
 import { Image } from './Image';
 import { Platform, Pressable, StyleSheet, View, type TextStyle } from 'react-native';
 import {
-  TYPHU_BOARD, TYPHU_GROUPS, typhuCardReadMs, type TyPhuGroup,
+  TYPHU_BOARD, TYPHU_GROUPS, inflationMult, typhuCardReadMs, type TyPhuGroup,
 } from '../../../shared/src/typhu';
 import type { TyPhuLogKind, TyPhuView } from '../../../shared/src/types';
 import { doodleUri } from '../avatars';
@@ -45,7 +45,7 @@ export function fitName(name: string, w: number, h: number, maxFs = 11): { fs: n
 
 const LOG_ICON: Record<TyPhuLogKind, string> = {
   buy: iconUri('1f3e0'), rent: iconUri('1f4b0'), jail: iconUri('1f694'), card: iconUri('2728'),
-  bankrupt: iconUri('1f480'), start: iconUri('1f3c1'), build: iconUri('1f3d8'), tax: iconUri('1f4b8'), info: iconUri('2b50'),
+  bankrupt: iconUri('1f480'), start: iconUri('1f3c1'), build: iconUri('1f3d8'), tax: iconUri('1f4b8'), info: iconUri('2b50'), ghost: iconUri('1f47b'),
 };
 
 /** thẻ đang lật giữa bàn: `good` = nền xanh (có lợi) / đỏ (có hại); `icon` thay biểu tượng mặc định (ô đặc biệt) */
@@ -92,11 +92,17 @@ export interface CenterProps {
   reacts?: Record<string, { text: string; kind: 'gain' | 'loss'; from: number; until: number }>;
   onCell: (i: number) => void;
   onPlayer: (id: string) => void;
+  /** những người đang bật tự chơi (máy đánh hộ) */
+  autoIds: ReadonlySet<string>;
+  /** admin: bật / tắt tự chơi của mình */
+  onAuto?: () => void;
+  /** mình đã phá sản thành ma: mở bảng ám (không có = vòng này hết lượt ám) */
+  ghost?: { onHaunt?: () => void } | null;
 }
 
-function MiniBtn({ icon, label, onPress, testID, badge, size = 30 }: { icon: string; label: string; onPress: () => void; testID?: string; badge?: number; size?: number }) {
+function MiniBtn({ icon, label, onPress, testID, badge, size = 30, on }: { icon: string; label: string; onPress: () => void; testID?: string; badge?: number; size?: number; on?: boolean }) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={[styles.mini, size !== 30 && { width: size, height: size, borderRadius: size / 2 }]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={on === undefined ? undefined : { selected: on }} onPress={onPress} hitSlop={6} style={[styles.mini, size !== 30 && { width: size, height: size, borderRadius: size / 2 }, on && { backgroundColor: C.gold }]}>
       {/^[a-zA-Z0-9⛶]+$/.test(icon) ? <T style={{ fontSize: Math.round((icon.startsWith('x') ? 12 : 13) * size / 30), fontWeight: '900', color: C.ink }}>{icon}</T> : <EmojiIcon emoji={icon} size={Math.round((16 * size) / 30)} />}
       {!!badge && badge > 0 && <View style={styles.miniBadge}><T style={styles.miniBadgeTxt}>{badge > 9 ? '9+' : badge}</T></View>}
     </Pressable>
@@ -136,7 +142,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
     <Pressable
       testID={`wealth-card-${id}`}
       accessibilityRole="button"
-      accessibilityLabel={`${p.nameOf(id)}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}${shields ? `, ${shields} bùa hộ mệnh` : ''}${boosts ? ', lần tới thu tiền thuê gấp đôi' : ''}${curses ? ', lần tới trả tiền thuê gấp đôi' : ''}${skips ? ', mất lượt kế tiếp' : ''}`}
+      accessibilityLabel={`${p.nameOf(id)}${p.autoIds.has(id) ? ' (đang tự chơi)' : ''}: ${fmt(g.cash[id] ?? 0)}$, ${lands} đất${tix ? `, ${tix} vé ra tù` : ''}${shields ? `, ${shields} bùa hộ mệnh` : ''}${boosts ? ', lần tới thu tiền thuê gấp đôi' : ''}${curses ? ', lần tới trả tiền thuê gấp đôi' : ''}${skips ? ', mất lượt kế tiếp' : ''}`}
       onPress={() => p.onPlayer(id)}
       style={[
         abs(rect), styles.wealth,
@@ -166,6 +172,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
             <Image testID={`doodle-${id}`} source={{ uri: doodleUri(face.doodle) }} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} resizeMode="cover" />
           )}
         </View>
+        {p.autoIds.has(id) && <T testID={`auto-${id}`} style={styles.autoTag}>🤖</T>}
       </View>
       <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
         {!nameless && <View style={styles.rowC}>
@@ -175,7 +182,7 @@ function PlayerCard({ id, rect, p }: { id: string; rect: Rect; p: CenterProps })
         </View>}
         <View style={styles.rowC}>
           {out ? (
-            <T style={[styles.wCash, { color: '#6B2B2B' }]}>Phá sản</T>
+            <T style={[styles.wCash, { color: '#6B2B2B' }]}>👻 Phá sản</T>
           ) : (
             <>
               {!tight && <Image source={{ uri: FX_ICON.coin }} style={styles.tiny} />}
@@ -313,10 +320,21 @@ export function TyPhuCenter(p: CenterProps) {
   const showCourt = idle && p.myTurn && g.step === 'court';
   const showPortal = idle && p.myTurn && g.step === 'portal';
   const hostCell = g.hostCell ?? null;
-  const hostPill = hostCell !== null && TYPHU_BOARD[hostCell] ? (
-    <View testID="typhu-host-festival" style={styles.hostPill}>
-      <T numberOfLines={1} style={styles.hostTxt}>🎆 x2 {shortCellName(TYPHU_BOARD[hostCell].name)}</T>
-    </View>
+  const hasHost = hostCell !== null && !!TYPHU_BOARD[hostCell];
+  const inflation = g.inflation ?? 0;
+  const hostPill = hasHost || inflation > 0 ? (
+    <>
+      {inflation > 0 && (
+        <View testID="typhu-inflation" style={styles.inflPill}>
+          <T numberOfLines={1} style={styles.inflTxt}>📈 Giá x{inflationMult(inflation).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}</T>
+        </View>
+      )}
+      {hasHost && (
+        <View testID="typhu-host-festival" style={styles.hostPill}>
+          <T numberOfLines={1} style={styles.hostTxt}>🎆 x2 {shortCellName(TYPHU_BOARD[hostCell].name)}</T>
+        </View>
+      )}
+    </>
   ) : null;
   const timeTotal = Math.max(1, g.turnSeconds);
   const hot = !p.paused && p.left <= 5;
@@ -327,7 +345,7 @@ export function TyPhuCenter(p: CenterProps) {
   const trayH = Math.max(40, L.action.h - (8 + (L.wide ? 8 : 4) + 38 + (L.wide ? statusH - 4 : 0)) - 1);
   const canThrow = showRoll && !p.dice.animating;
   // hàng nút nhỏ có tối đa 10 nút: bàn hẹp thì thu nhỏ nút cho vừa hàng, không tràn ra ô viền
-  const toolCount = 3 + (tools?.chaos ? 1 : 0) + (p.onPoke ? 1 : 0) + (p.onView ? 1 : 0) + (p.onRules ? 1 : 0) + (p.onSpeed ? 1 : 0) + (p.isHost ? 1 : 0);
+  const toolCount = 3 + (tools?.chaos ? 1 : 0) + (p.onAuto ? 1 : 0) + (p.onPoke ? 1 : 0) + (p.onView ? 1 : 0) + (p.onRules ? 1 : 0) + (p.onSpeed ? 1 : 0) + (p.isHost ? 1 : 0);
   const toolGap = 6;
   const toolSize = clamp(Math.floor((L.tools.w - toolGap * (toolCount - 1)) / toolCount), 22, 30);
   return (
@@ -343,6 +361,7 @@ export function TyPhuCenter(p: CenterProps) {
               {tools.chaosHits > 0 && <ChaosFloat key={tools.chaosHits} style={[styles.chaosFloat, { top: toolSize + 2 }]} />}
             </View>
           )}
+          {p.onAuto && <MiniBtn size={toolSize} testID="auto-btn" label={p.autoIds.has(p.me) ? 'Tắt tự chơi' : 'Bật tự chơi, máy đánh hộ'} icon="🤖" on={p.autoIds.has(p.me)} onPress={p.onAuto} />}
           {p.onView && <MiniBtn size={toolSize} testID="view-mode" label={`Chế độ xem: ${p.viewLabel ?? ''}, chạm để đổi`} icon={p.viewLabel?.startsWith('3D') ? '3D' : p.viewLabel?.includes('tràn') ? '⛶' : '2D'} onPress={p.onView} />}
           {p.onRules && <MiniBtn size={toolSize} testID="rules-open" label="Luật chơi" icon="📖" onPress={p.onRules} />}
           {p.onSpeed && <MiniBtn size={toolSize} testID="speed-btn" label={`Tốc độ x${p.speed ?? 1}, chạm để đổi`} icon={`x${p.speed ?? 1}`} onPress={p.onSpeed} />}
@@ -454,6 +473,10 @@ export function TyPhuCenter(p: CenterProps) {
                 : showCasino ? 'Chọn cửa Tài / Xỉu ở bảng giữa' : showFestival ? 'Chọn đất của bạn để mở lễ hội'
                 : showCourt ? 'Chọn người để kiện ở bảng giữa' : showPortal ? 'Chạm vào ô trên bàn để chọn chỗ đáp' : 'Chọn nâng cấp ở bảng thông tin'}
             </T>
+          ) : p.ghost?.onHaunt ? (
+            <Button testID="haunt-btn" small variant="royal" title="Ám người ta" icon="👻" style={styles.fillBtn} onPress={p.ghost.onHaunt} />
+          ) : p.ghost ? (
+            <T testID="ghost-wait" style={[styles.hint, { flex: 1 }]}>👻 Bạn là hồn ma, vòng sau lại ám được</T>
           ) : (
             <T style={[styles.hint, { flex: 1 }]}>{p.dice.animating ? 'Đang đổ xúc xắc...' : p.moving ? 'Đang đi...' : cur && cur !== p.me ? `Chờ ${p.nameOf(cur)}...` : 'Chờ chút...'}</T>
           )}
@@ -498,6 +521,9 @@ const styles = StyleSheet.create({
   jackpotTxt: { fontSize: 10, fontWeight: '900', color: '#78350F' },
   festPill: { backgroundColor: '#FCE7F3', borderWidth: 1.5, borderColor: '#DB2777', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, maxWidth: 110 },
   festTxt: { fontSize: 10, fontWeight: '900', color: '#9D174D' },
+  inflPill: { backgroundColor: '#FFE3E3', borderWidth: 1.5, borderColor: '#C92A2A', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
+  inflTxt: { fontSize: 10, fontWeight: '900', color: '#862E2E' },
+  autoTag: { position: 'absolute', right: -3, bottom: -4, fontSize: 13, lineHeight: 16 },
   hostPill: { backgroundColor: '#EDE9FE', borderWidth: 1.5, borderColor: '#7C3AED', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1, maxWidth: 110 },
   hostTxt: { fontSize: 10, fontWeight: '900', color: '#5B21B6' },
   miniBtn: {

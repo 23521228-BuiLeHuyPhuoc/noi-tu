@@ -20,12 +20,16 @@
  * - Ở tù: phải trả 200$ (hoặc dùng vé) mới được đổ; được ở lại tối đa 3 lượt, tới lượt thứ 4 bắt buộc trả.
  * - Thiếu tiền trả: người chơi tự chọn bán từng cấp nhà / cả lô đất (được 80% giá mua) tới khi đủ;
  *   chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá lâu thì hệ thống bán giúp.
+ * - Bão giá: từ vòng 10, cứ 5 vòng thì giá đất, nhà, ga và tiền thuê tăng 20%.
+ * - Hồn ma: phá sản rồi thì mỗi vòng được ám 1 người còn chơi (giật 5% tiền mặt / kéo lùi 2 ô / cúp điện 1 ô khỏi thu thuê).
+ *   Mỗi người chỉ bị ám 1 lần mỗi vòng.
  * - Chỉ người cuối cùng còn trụ lại mới thắng; chủ phòng có thể tổng kết sớm (xếp theo tổng tài sản).
  */
 import {
   TYPHU_AIRPORT, TYPHU_BOARD, TYPHU_JAIL, TYPHU_JAIL_MAX, TYPHU_MAX_HOUSES, TYPHU_SIZE,
   TYPHU_START_CASH, TYPHU_TURN_SECONDS, groupCells, rentOf, isTyPhuProperty, stationRent, courtStake, portalCells,
   liquidValueOf, maxLevelOf, upgradeCostOf, sellValueOf, resaleOf, TYPHU_MOVE_STEP_MS, TYPHU_ROLL_MIN_MS, type TyPhuMovement,
+  TYPHU_HAUNT_PULL, TYPHU_INFLATION_EVERY, TYPHU_INFLATION_RATE, hauntLoot, inflationLevel, inflationMult, type TyPhuHaunt,
   TYPHU_BANK_PCT, TYPHU_CASINO_MIN, typhuCardReadMs, jailFine,
   TYPHU_TEMPLATE, typhuBoardOf, typhuLayout, withTyPhuBoard, type TyPhuCell, assetValueOf, bankInterest, baseRentAt, casinoBets, pctOf, rentMultOf, startBonus, taiXiuOf, taxDue, tollDue, visitFee,
 } from '../../../shared/src/typhu';
@@ -259,6 +263,17 @@ export class TyPhuGame implements GameEngine {
   /** thẻ Thần tài / Xe ủi đang chờ chọn ô */
   private pick: { mode: 'hotel' | 'demolish' | 'grab'; cells: number[]; card: Card } | null = null;
   private over = false;
+  /** vòng đang chơi, từ 1 */
+  private round = 1;
+  /** số lần bão giá đã xảy ra */
+  private inflation = 0;
+  /** vòng gần nhất mỗi hồn ma đã ám (hoặc vòng vừa phá sản: vòng sau mới được ám) */
+  private hauntedAt: Record<string, number> = {};
+  /** vòng gần nhất mỗi người bị ám */
+  private hauntedIn: Record<string, number> = {};
+  /** ô bị cúp điện -> vòng cuối cùng còn bị */
+  private blackouts: Record<number, number> = {};
+  private lastHaunt: NonNullable<TyPhuView['haunt']> | null = null;
   /** cách xếp đất của ván này (vị trí -> chỉ số ô bàn mẫu); null = bàn mẫu cố định */
   private layout: number[] | null = null;
   /** bàn của ván này: mọi luật đọc TYPHU_BOARD đều chạy trên bàn này (xem withTyPhuBoard) */
@@ -324,6 +339,7 @@ export class TyPhuGame implements GameEngine {
       this.end(null);
       return { ok: true };
     }
+    if (a.type === 'tp_haunt') return this.haunt(playerId, a.target, a.kind, a.cell);
     const me = this.players[this.current];
     if (!me || me.id !== playerId) return { ok: false, reason: 'not_your_turn' };
     switch (a.type) {
@@ -447,6 +463,7 @@ export class TyPhuGame implements GameEngine {
     if (this.over || this.movement) return null;
     // thẻ còn trên màn hình: chờ mọi người đọc xong
     if (Date.now() < this.cardHoldUntil) return null;
+    if (this.canHaunt(playerId)) return this.bestHaunt(playerId);
     const me = this.players[this.current];
     if (!me || me.id !== playerId || me.bankrupt) return null;
     const reserve = 150 + 40 * this.players.filter((p) => !p.bankrupt && p.id !== me.id).length;
@@ -581,6 +598,12 @@ export class TyPhuGame implements GameEngine {
       pick: this.step === 'pick' && this.pick ? { mode: this.pick.mode, cells: [...this.pick.cells] } : null,
       court: this.step === 'court' && cur ? { targets: this.courtTargets(cur).map((p) => p.id) } : null,
       portal: this.step === 'portal' ? { cells: portalCells() } : null,
+      round: this.round,
+      inflation: this.inflation,
+      ghosts: this.players.filter((p) => this.canHaunt(p.id)).map((p) => p.id),
+      hauntable: this.hauntTargets().map((p) => p.id),
+      blackouts: Object.keys(this.blackouts).map(Number),
+      haunt: this.lastHaunt ? { ...this.lastHaunt } : null,
     };
   }
 
@@ -845,6 +868,10 @@ export class TyPhuGame implements GameEngine {
           // chủ đang ngồi tù thì không thu được tiền thuê
           if (o.jail !== null) {
             this.addLog('info', `${o.name} đang ngồi tù, ${me.name} vào ${c.name} không mất tiền thuê`);
+            break;
+          }
+          if (pos in this.blackouts) {
+            this.addLog('info', `${c.name} đang bị ma cúp điện 👻, ${me.name} vào không mất tiền thuê`);
             break;
           }
           // Bùa hộ mệnh: tự dùng, miễn tiền thuê lần này
@@ -1669,6 +1696,7 @@ export class TyPhuGame implements GameEngine {
   private bankrupt(p: TPlayer, to: TPlayer | null, why: string): void {
     p.bankrupt = true;
     p.jail = null;
+    this.hauntedAt[p.id] = this.round;
     delete this.tickets[p.id];
     delete this.shields[p.id];
     delete this.boosts[p.id];
@@ -1711,10 +1739,89 @@ export class TyPhuGame implements GameEngine {
       this.current = idx;
       break;
     }
-    if (this.mode === 'chaos_festival' && this.current <= prevIdx) {
-      this.rotateFestival();
-    }
-    this.beginRoll();
+    if (this.current <= prevIdx) this.newRound();
+    // bão giá vừa đổi bàn: bước sau phải tính theo giá mới
+    withTyPhuBoard(this.board, () => this.beginRoll());
+  }
+
+  /** Hết một vòng bàn: lễ hội đổi chỗ, điện có lại, tới hẹn thì bão giá */
+  private newRound(): void {
+    this.round++;
+    this.rotateFestival();
+    for (const i of Object.keys(this.blackouts).map(Number)) if (this.round > this.blackouts[i]) delete this.blackouts[i];
+    const level = inflationLevel(this.round);
+    if (level === this.inflation) return;
+    this.inflation = level;
+    this.board = typhuBoardOf(this.layout, level);
+    const mult = inflationMult(level).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+    const pct = Math.round(TYPHU_INFLATION_RATE * 100);
+    this.card = { id: ++this.logSeq, title: 'Bão giá', text: `Đất, nhà và tiền thuê tăng ${pct}%! Giờ gấp ${mult} lần lúc đầu`, good: false };
+    this.addLog('info', `📈 Bão giá vòng ${this.round}: mọi thứ tăng ${pct}%, ${TYPHU_INFLATION_EVERY} vòng nữa lại tăng`);
+  }
+
+  // ---------- hồn ma báo oán ----------
+
+  /** người đã phá sản còn lượt ám trong vòng này, và còn ai để ám */
+  private canHaunt(id: string): boolean {
+    if (this.over || !this.players.some((p) => p.id === id && p.bankrupt)) return false;
+    return (this.hauntedAt[id] ?? 0) < this.round && this.hauntTargets().length > 0;
+  }
+
+  /** người còn chơi chưa bị ám trong vòng này */
+  private hauntTargets(): TPlayer[] {
+    return this.players.filter((p) => !p.bankrupt && (this.hauntedIn[p.id] ?? 0) < this.round);
+  }
+
+  /** kéo lùi được khi nạn nhân không ngồi tù, không đứng ở Xuất phát và không đang dở việc ở ô vừa dừng */
+  private canPull(p: TPlayer): boolean {
+    return p.jail === null && p.pos > 0 && (this.players[this.current] !== p || this.step === 'roll');
+  }
+
+  private haunt(ghostId: string, targetId: unknown, kind: unknown, cell: unknown): ActionResult {
+    const bad: ActionResult = { ok: false, reason: 'bad_action' };
+    const ghost = this.players.find((p) => p.id === ghostId);
+    const target = this.hauntTargets().find((p) => p.id === targetId);
+    if (!ghost || !target || !this.canHaunt(ghostId)) return bad;
+    const event: NonNullable<TyPhuView['haunt']> = { id: 0, by: ghostId, target: target.id, kind: kind as TyPhuHaunt };
+    let text: string;
+    if (kind === 'steal') {
+      const loot = hauntLoot(target.cash);
+      if (loot <= 0) return bad;
+      target.cash -= loot;
+      if (this.mode === 'chaos_festival') this.jackpotPool += loot;
+      event.amount = loot;
+      text = `${ghost.name} hiện hồn giật ${fmt(loot)}$ của ${target.name} 👻`;
+    } else if (kind === 'pull') {
+      if (!this.canPull(target)) return bad;
+      target.pos = Math.max(0, target.pos - TYPHU_HAUNT_PULL);
+      event.cell = target.pos;
+      text = `${ghost.name} hiện hồn kéo ${target.name} lùi về ${TYPHU_BOARD[target.pos].name} 👻`;
+    } else if (kind === 'blackout') {
+      if (typeof cell !== 'number' || this.owners[cell] !== target.id || cell in this.blackouts) return bad;
+      this.blackouts[cell] = this.round + 1;
+      event.cell = cell;
+      text = `${ghost.name} cúp điện ${TYPHU_BOARD[cell].name} của ${target.name} 👻`;
+    } else return bad;
+    this.hauntedAt[ghostId] = this.round;
+    this.hauntedIn[target.id] = this.round;
+    event.id = ++this.logSeq;
+    this.lastHaunt = event;
+    this.addLog('ghost', text);
+    this.ctx.changed();
+    return { ok: true };
+  }
+
+  /** Máy làm ma: ám người giàu nhất, chọn đại một trò làm được */
+  private bestHaunt(ghostId: string): GameAction | null {
+    const target = [...this.hauntTargets()].sort((a, b) => this.worth(b) - this.worth(a))[0];
+    if (!target || !this.canHaunt(ghostId)) return null;
+    const cell = this.ownedProps(target.id).filter((i) => !(i in this.blackouts))
+      .sort((a, b) => baseRentAt(b, this.owners, this.houses) - baseRentAt(a, this.owners, this.houses))[0];
+    const tricks: GameAction[] = [];
+    if (target.cash > 0) tricks.push({ type: 'tp_haunt', target: target.id, kind: 'steal' });
+    if (this.canPull(target)) tricks.push({ type: 'tp_haunt', target: target.id, kind: 'pull' });
+    if (cell !== undefined) tricks.push({ type: 'tp_haunt', target: target.id, kind: 'blackout', cell });
+    return tricks[Math.floor(this.flightRng() * tricks.length)] ?? null;
   }
 
   private beginRoll(): void {

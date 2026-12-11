@@ -194,12 +194,26 @@ export class Room {
     return { ok: true };
   }
 
+  /** người thật đang bật tự chơi (chỉ Cờ tỷ phú, hết ván tự tắt): máy đánh hộ */
+  private readonly autoPlayers = new Set<string>();
+
+  /** Bật / tắt tự chơi cho một người trong ván Cờ tỷ phú (quyền dùng do socket kiểm tra). */
+  setAuto(playerId: string, on: boolean): Result {
+    if (this.phase !== 'playing' || this.gameType !== 'typhu' || !this.find(playerId) || !this.participants.includes(playerId)) {
+      return { ok: false, error: 'bad_request' };
+    }
+    if (on) this.autoPlayers.add(playerId);
+    else this.autoPlayers.delete(playerId);
+    this.changed();
+    return { ok: true };
+  }
+
   /** hẹn giờ cho máy tới lượt ra tay (mỗi lúc một máy; mỗi lần trạng thái đổi thì xét lại) */
   private botTimer?: ReturnType<typeof setTimeout>;
   private scheduleBots(): void {
     if (this.botTimer || this.phase !== 'playing' || !this.engine?.botAction) return;
     const engine = this.engine;
-    const bot = this.players.find((p) => p.bot && this.participants.includes(p.id) && engine.botAction!(p.id));
+    const bot = this.players.find((p) => (p.bot || this.autoPlayers.has(p.id)) && this.participants.includes(p.id) && engine.botAction!(p.id));
     if (!bot) return;
     const [lo, hi] = BOT_THINK_MS[this.gameType];
     const raw = Math.round(lo + this.botRng() * (hi - lo));
@@ -207,6 +221,8 @@ export class Room {
     this.botTimer = setTimeout(() => {
       this.botTimer = undefined;
       if (this.phase !== 'playing' || this.engine !== engine) return;
+      // vừa tắt tự chơi trong lúc máy "suy nghĩ": trả quyền lại cho người thật
+      if (!bot.bot && !this.autoPlayers.has(bot.id)) return this.scheduleBots();
       // xét lại lúc ra tay: trạng thái có thể đã đổi trong lúc "suy nghĩ"
       const a = engine.botAction!(bot.id);
       if (a) this.action(bot.id, a);
@@ -587,6 +603,7 @@ export class Room {
     if (!p) return;
     this.clearRemoveTimer(p);
     this.players = this.players.filter((x) => x.id !== p.id);
+    this.autoPlayers.delete(p.id);
     this.hp.remove(p.id);
     this.disruptLimiter.remove(p.id);
     // chủ phòng rời đi: trao cho người thật kế tiếp (máy không làm chủ phòng được)
@@ -809,6 +826,7 @@ export class Room {
       ...(p.cosmetics ? { cosmetics: p.cosmetics } : {}),
       ...(p.vipTier ? { vipTier: p.vipTier } : {}),
       ...(p.bot ? { bot: true } : {}),
+      ...(this.autoPlayers.has(p.id) ? { auto: true } : {}),
       ...(p.team ? { team: p.team } : {}),
       ...(p.voice ? { voice: p.voice } : {}),
     }));
@@ -860,7 +878,8 @@ export class Room {
       settings: this.settings,
       turnMs: this.opts.turnMs,
       hostId: () => this.hostId,
-      isConnected: (id: string) => this.find(id)?.connected ?? false,
+      // tự chơi: rớt mạng vẫn có máy đánh hộ, không bị xử như người vắng mặt
+      isConnected: (id: string) => this.autoPlayers.has(id) || (this.find(id)?.connected ?? false),
       isBot: (id: string) => this.isBot(id),
       changed: () => {
         if (this.phase === 'playing') this.changed();
@@ -918,6 +937,7 @@ export class Room {
   private finish(result: GameResult): void {
     if (this.phase !== 'playing') return;
     this.phase = 'finished';
+    this.autoPlayers.clear();
     this.result = result;
     this.engine?.dispose();
     for (const p of this.players) if (!p.connected) this.scheduleRemoval(p);
@@ -927,6 +947,7 @@ export class Room {
 
   private backToLobby(): void {
     this.clearBotTimer();
+    this.autoPlayers.clear();
     this.engine?.dispose();
     this.engine = null;
     this.result = null;

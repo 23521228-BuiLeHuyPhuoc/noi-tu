@@ -76,6 +76,8 @@ export interface Game {
   sendFun(f: FunSend): Promise<FunAck>;
   /** admin: chọc loạn xạ cả phòng (mỗi người khác một món ngẫu nhiên, trừ Ruby một lần) */
   sendChaos(): Promise<ChaosAck>;
+  /** admin: bật / tắt tự chơi Cờ tỷ phú (trả về câu báo lỗi, null = xong) */
+  setAuto(on: boolean): Promise<string | null>;
   /** đăng ký nghe sự kiện ném/khịa/hối; trả về hàm hủy */
   onFun(cb: (e: FunEvent) => void): () => void;
   /** đăng ký nghe khung vật lý 30Hz của Đầm Lầy Quái Chiêu */
@@ -598,6 +600,10 @@ export function useGame(): Game {
     },
     [call],
   );
+  const setAuto = useCallback(
+    (on: boolean) => simple((s) => s.timeout(ACK_TIMEOUT).emitWithAck('game:auto', { on })),
+    [simple],
+  );
   const sendChaos = useCallback(async (): Promise<ChaosAck> => {
     const res = await call<ChaosAck>((s) => s.timeout(ACK_TIMEOUT).emitWithAck('fun:chaos'));
     return res ?? { ok: false, reason: 'busy' };
@@ -778,6 +784,7 @@ export function useGame(): Game {
       leaderboard,
       sendFun,
       sendChaos,
+      setAuto,
       onFun,
       onCroakTick,
       onBoomTick,
@@ -829,6 +836,7 @@ export function useGame(): Game {
       leaderboard,
       sendFun,
       sendChaos,
+      setAuto,
       onFun,
       onCroakTick,
       onBoomTick,

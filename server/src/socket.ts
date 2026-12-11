@@ -391,6 +391,16 @@ export function attachSocketHandlers(io: IO, manager: RoomManager, auth: Auth, p
       });
     });
 
+    // admin: bật / tắt tự chơi Cờ tỷ phú (máy đánh hộ)
+    socket.on('game:auto', (p, ack) => {
+      if (typeof ack !== 'function') return;
+      const room = currentRoom();
+      if (!room || !session) return ack({ ok: false, error: 'not_in_room' });
+      const on = p?.on === true;
+      if (on && !isAdmin(user?.username)) return ack({ ok: false, error: 'bad_request' });
+      ack(room.setAuto(session.playerId, on));
+    });
+
     const chaosTargets = (room: Room, me: string) => room.players.filter((p) => p.connected && p.id !== me).map((p) => p.id);
 
     const sendChaos = async (): Promise<ChaosAck> => {

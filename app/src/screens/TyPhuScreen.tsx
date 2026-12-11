@@ -8,13 +8,14 @@ import {
   TYPHU_SELL_RATE, resaleOf,
   TYPHU_HOUSE_MULT, TYPHU_MAX_HOUSES, groupCells, rentOf, liquidValueOf, suggestSales,
   TYPHU_BANK_MIN, TYPHU_BANK_PCT, assetValueOf, bankInterest, baseRentAt, casinoBets, rentMultOf, startBonus, taxDue, tollDue,
+  TYPHU_HAUNT_PULL, TYPHU_HAUNT_RATE, TYPHU_INFLATION_EVERY, TYPHU_INFLATION_FROM, TYPHU_INFLATION_RATE, stationUnit,
   visitFee, typhuCardReadMs, jailFine, TYPHU_JAIL_RATE, TYPHU_TEMPLATE, setTyPhuBoard, typhuBoardOf,
 } from '../../../shared/src/typhu';
 import type { Game } from '../useGame';
 import { actionText } from '../messages';
 import { characterSvgUri, playerColorOf } from '../avatars';
 import { TYPHU_PHOTOS } from '../typhuArt';
-import { ICON_BY_CELL } from '../typhuCellIcons';
+import { ICON_BY_CELL, iconUri } from '../typhuCellIcons';
 import type { DiceRollView } from '../../../shared/src/dice';
 import { TYPHU_VIEW_LABEL, TYPHU_VIEW_MODES, makeCenterLayout, makeGeo, readViewMode, saveViewMode, type Rect, type TyPhuViewMode } from '../typhuLayout';
 import { useOnChange, useSecondsLeft, useStableWindow } from '../hooks';
@@ -27,6 +28,7 @@ import { Shell, useShellTools } from '../components/Shell';
 import { Sheet } from '../components/Sheet';
 import { TyPhuCell, pawnAnchor } from '../components/TyPhuCell';
 import { TyPhuCenter, type CardFx } from '../components/TyPhuCenter';
+import { TyPhuHaunt } from '../components/TyPhuHaunt';
 import { ANNOUNCE_MS, TyPhuAnnounce, type Announce } from '../components/TyPhuAnnounce';
 import { Pawn, TyPhuFxLayer, fxEnd, type Fx } from '../components/TyPhuFx';
 import { ThrowSheet, useShake } from '../components/Fun';
@@ -56,7 +58,7 @@ function rentLabelOf(g: TyPhuView, i: number, viewer: string): string | null {
   const owner = g.owners[i];
   const c = TYPHU_BOARD[i];
   if (!owner || !isTyPhuProperty(c)) return null;
-  if (owner in g.jail) return '0$';
+  if (owner in g.jail || g.blackouts?.includes(i)) return '0$';
   // thẻ Thu tiền gấp đôi của chủ; người xem cầm thẻ Xui tận mạng thì vào đất người khác trả x2
   const mult = rentMultOf(i, {
     hostCell: g.hostCell,
@@ -74,8 +76,9 @@ export function TyPhuScreen(props: { game: Game; room: RoomState }) {
 function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const g = room.game as TyPhuView;
   // mỗi ván một cách xếp đất: đặt bàn của ván này trước khi vẽ (các ô, luật tính tiền đều đọc TYPHU_BOARD)
-  const layoutKey = g.layout ? g.layout.join(',') : '';
-  const board = useMemo(() => typhuBoardOf(g.layout), [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // bão giá làm giá trên ô đổi theo, nên nằm chung trong khóa vẽ lại ô
+  const layoutKey = `${g.layout ? g.layout.join(',') : ''}|${g.inflation ?? 0}`;
+  const board = useMemo(() => typhuBoardOf(g.layout, g.inflation), [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
   setTyPhuBoard(board);
   useEffect(() => () => setTyPhuBoard(TYPHU_TEMPLATE), []);
   const me = game.me ?? '';
@@ -96,10 +99,16 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const cellPressRef = useRef<(i: number) => void>(setDetail);
   const onCellPress = useCallback((i: number) => cellPressRef.current(i), []);
   const [throwAt, setThrowAt] = useState<string | null>(null);
+  // bảng chọn người để ám (khi mình đã phá sản thành ma)
+  const [hauntOpen, setHauntOpen] = useState(false);
   const [stageSize, setStageSize] = useState<{ w: number; h: number } | null>(null);
 
-  const myTurn = g.currentPlayerId === me;
   const playerById = new Map(room.players.map((p) => [p.id, p]));
+  const autoIds = useMemo(() => new Set(room.players.filter((p) => p.auto).map((p) => p.id)), [room.players]);
+  const auto = autoIds.has(me);
+  // đang bật tự chơi thì máy lo hết: coi như không phải lượt mình để khỏi hiện bảng hỏi
+  const myTurn = g.currentPlayerId === me && !auto;
+  const canHaunt = !auto && !!g.ghosts?.includes(me);
   const colorEntryOf = (id: string) => {
     const p = playerById.get(id);
     if (p?.character) return playerColorOf(p.character);
@@ -167,6 +176,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   // chọn người để chọc (bàn cờ không có hàng avatar như các game khác)
   const [pokeOpen, setPokeOpen] = useState(false);
+  const lastHauntRef = useRef(g.haunt?.id ?? 0);
   const prevOwnersRef = useRef<Record<number, string>>({ ...g.owners });
   const prevHousesRef = useRef<Record<number, number>>({ ...g.houses });
   const lastLogRef = useRef(g.log.at(-1)?.id ?? 0);
@@ -420,6 +430,21 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
           });
         }
         feed(l.text, 'bad');
+      } else if (l.kind === 'ghost') {
+        feed(l.text, 'info');
+      }
+    }
+    // bị hồn ma ám: nạn nhân thấy thông báo to
+    const h = g.haunt;
+    if (h && h.id !== lastHauntRef.current) {
+      lastHauntRef.current = h.id;
+      if (h.target === me) {
+        const at = h.cell !== undefined ? TYPHU_BOARD[h.cell]?.name ?? '' : '';
+        announce('loss', t0, {
+          title: `${nameOf(h.by)} hiện hồn ám bạn`,
+          sub: h.kind === 'steal' ? 'Giật tiền mặt' : h.kind === 'pull' ? `Bị kéo lùi về ${at}` : `Cúp điện ${at}, tạm hết thu thuê`,
+          amount: h.amount ? -h.amount : undefined, portrait: portraitUriOf(h.by), color: colorOf(h.by),
+        });
       }
     }
     // người chơi chửi thề khi mất tiền, sướng rơn khi được tiền
@@ -461,7 +486,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
       const specialCell = specialKind ? TYPHU_BOARD.findIndex((c) => c.kind === specialKind) : -1;
       setCardFx({
         id: g.card.id, text: g.card.text, title: g.card.title ?? (risky ? 'Rủi ro' : 'Cơ hội'), at: t0 + delay, good: !risky,
-        icon: specialCell >= 0 ? ICON_BY_CELL[specialCell] : undefined,
+        icon: g.card.title === 'Bão giá' ? iconUri('1f4b8') : specialCell >= 0 ? ICON_BY_CELL[specialCell] : undefined,
       });
       later(delay, () => {
         playMemePool('twist', { speakerId: g.currentPlayerId, cooldownMs: 2200 });
@@ -557,7 +582,8 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
     : null;
   const curName = g.currentPlayerId ? nameOf(g.currentPlayerId) : '';
   const status = diceAnimating ? `${g.currentPlayerId ? nameOf(g.currentPlayerId) : 'Người chơi'} đang đổ xúc xắc…`
-    : moving ? `${nameOf(movement!.playerId)} đang di chuyển từng ô…` : myTurn
+    : moving ? `${nameOf(movement!.playerId)} đang di chuyển từng ô…`
+    : auto && g.currentPlayerId === me ? '🤖 Máy đang chơi hộ bạn…' : myTurn
     ? g.step === 'roll'
       ? inJail
         ? `Bạn đang ở tù: trả ${fmt(jailFine(myCash))}$ / dùng vé để đổ, hoặc ở lại`
@@ -757,6 +783,21 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
             </View>
           )}
 
+          {/* Đánh dấu ô đang bị hồn ma cúp điện (không thu được thuê) */}
+          {(g.blackouts ?? []).map((i) => geo.rect[i] && (
+            <View
+              key={`dark-${i}`}
+              pointerEvents="none"
+              testID={`typhu-blackout-${i}`}
+              style={{
+                position: 'absolute', left: geo.rect[i].x, top: geo.rect[i].y, width: geo.rect[i].w, height: geo.rect[i].h, borderRadius: 6,
+                backgroundColor: 'rgba(17, 12, 34, 0.5)', alignItems: 'center', justifyContent: 'center', zIndex: 17,
+              }}
+            >
+              <Image source={{ uri: iconUri('1f47b') }} style={{ width: 20, height: 20 }} />
+            </View>
+          ))}
+
           {/* TRUNG TÂM: người đang chơi, xúc xắc, nút, tài sản, đất của tôi, diễn biến */}
           <View style={[styles.center, { left: geo.center.x + 1.5, top: geo.center.y + 1.5, width: geo.center.w - 3, height: geo.center.h - 3 }]}>
             <View style={{ position: 'absolute', left: 3, top: 3, width: (geo.center.w - 9) / k, height: (geo.center.h - 9) / k, transform: [{ scale: k }], transformOrigin: '0px 0px' }}>
@@ -796,6 +837,9 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
                 onPoke={g.order.filter((id) => id !== me && room.players.some((x) => x.id === id)).length > 0 ? () => setPokeOpen(true) : undefined}
                 onSpeed={canChangeSpeed ? () => { const next = speedRef.current >= 3 ? 1 : speedRef.current + 1; speedRef.current = next; void act({ type: 'speed', value: next }); } : undefined}
                 onCell={setDetail}
+                autoIds={autoIds}
+                onAuto={game.user?.admin && isParticipant ? () => { void game.setAuto(!auto).then((err) => { if (err) setError(err); }); } : undefined}
+                ghost={!auto && g.bankrupt.includes(me) ? { onHaunt: canHaunt ? () => setHauntOpen(true) : undefined } : null}
                 onPlayer={(id) => { if (isParticipant && id !== me) setThrowAt(id); }}
               />
             </View>
@@ -891,7 +935,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
                 <T style={styles.detailGroup}>{TYPHU_GROUPS[d.group].name}</T>
               </View>
               <T style={{ fontVariant: ['tabular-nums'] }}>
-                Giá đất: <T style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(d.price)}$</T>, xây mỗi nhà {fmt(TYPHU_GROUPS[d.group].house)}$. Bán lại: đất và từng nhà đều được {Math.round(TYPHU_SELL_RATE * 100)}% giá mua.
+                Giá đất: <T style={{ fontWeight: '600', fontVariant: ['tabular-nums'] }}>{fmt(d.price)}$</T>, xây mỗi nhà {fmt(upgradeCostOf(detail))}$. Bán lại: đất và từng nhà đều được {Math.round(TYPHU_SELL_RATE * 100)}% giá mua.
               </T>
               <T>
                 Chủ: <T style={{ fontWeight: '600' }}>{g.owners[detail] ? nameOf(g.owners[detail]) : 'chưa có'}</T>
@@ -913,15 +957,15 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
                 <T style={{ color: C.muted, fontVariant: ['tabular-nums'] }}>
                   Tiền thuê hiện tại: {fmt(rentOf(detail, g.houses[detail] ?? 0, ownsGroup(g.owners[detail], detail)) * rentMultOf(detail, { hostCell: g.hostCell, festivalCell: g.mode === 'chaos_festival' ? g.festivalCell : null }))}$
                   {g.hostCell === detail ? ' (đang mở Lễ hội x2)' : ''}
-                  {g.owners[detail] in g.jail ? ' (chủ đang ở tù: không thu được)' : ''}
+                  {g.owners[detail] in g.jail ? ' (chủ đang ở tù: không thu được)' : g.blackouts?.includes(detail) ? ' (ma cúp điện: không thu được)' : ''}
                 </T>
               )}
               {canBuild(detail) && (
                 <Button
                   testID="build-btn"
                   iconNode={<UiIcon name="Plus" size={15} color={C.onSon} strokeWidth={1.65} />}
-                  disabled={(g.cash[me] ?? 0) < TYPHU_GROUPS[d.group].house}
-                  title={`Xây ${(g.houses[detail] ?? 0) === TYPHU_MAX_HOUSES - 1 ? 'khách sạn' : 'nhà'} (${fmt(TYPHU_GROUPS[d.group].house)}$)`}
+                  disabled={(g.cash[me] ?? 0) < upgradeCostOf(detail)}
+                  title={`Xây ${(g.houses[detail] ?? 0) === TYPHU_MAX_HOUSES - 1 ? 'khách sạn' : 'nhà'} (${fmt(upgradeCostOf(detail))}$)`}
                   onPress={() => { void act({ type: 'build', cell: detail }).then((ok) => { if (ok) setDetail(null); }); }}
                 />
               )}
@@ -941,7 +985,7 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
               <T style={{ fontVariant: ['tabular-nums'] }}>Giá mua: {fmt(d.price)}$ (bán lại được {fmt(resaleOf(d.price))}$)</T>
               <T>Chủ: {g.owners[detail] ? nameOf(g.owners[detail]) : 'Chưa có'}</T>
               <T>
-                {`Tiền thuê = 50$ × số ga cùng chủ: 1 ga 50$, 2 ga 100$, 3 ga 150$, đủ 4 ga 200$ (gấp 4). Ga không xây nhà, chỉ nâng sao: dừng ở ga của mình được nâng 1 sao (${fmt(TYPHU_STATION_UPGRADE)}$, tối đa ${TYPHU_STATION_MAX} sao), mỗi sao nhân đôi tiền thuê ga đó.`}
+                {`Tiền thuê = ${fmt(stationUnit())}$ × số ga cùng chủ: ${[1, 2, 3].map((n) => `${n} ga ${fmt(stationRent(n))}$`).join(', ')}, đủ 4 ga ${fmt(stationRent(4))}$ (gấp 4). Ga không xây nhà, chỉ nâng sao: dừng ở ga của mình được nâng 1 sao (${fmt(upgradeCostOf(detail))}$, tối đa ${TYPHU_STATION_MAX} sao), mỗi sao nhân đôi tiền thuê ga đó.`}
               </T>
               {g.owners[detail] && (
                 <T>Ga này: <T style={{ fontWeight: '600', color: C.goldDeep }}>{(g.houses[detail] ?? 0) > 0 ? '★'.repeat(g.houses[detail] ?? 0) : 'chưa có sao'}</T></T>
@@ -995,6 +1039,18 @@ function TyPhuBody({ game, room }: { game: Game; room: RoomState }) {
 
       {throwAt && playerById.get(throwAt) && (
         <ThrowSheet game={game} target={playerById.get(throwAt)!} onClose={() => setThrowAt(null)} />
+      )}
+
+      {hauntOpen && canHaunt && (
+        <TyPhuHaunt
+          g={g}
+          nameOf={nameOf}
+          colorOf={colorOf}
+          portraitUriOf={portraitUriOf}
+          busy={moving}
+          onAct={(a) => { void act(a).then((ok) => { if (ok) setHauntOpen(false); }); }}
+          onClose={() => setHauntOpen(false)}
+        />
       )}
 
       {pokeOpen && (
@@ -1068,6 +1124,8 @@ const RULES = [
   'Sân bay: máy bay đưa bạn tới một ô ngẫu nhiên. Bay thì không tính qua Xuất phát.',
   `Vào tù: phải trả ${Math.round(TYPHU_JAIL_RATE * 100)}% số tiền mặt đang có (hoặc dùng vé ra tù, trúng thẻ Cơ hội là được vé luôn) mới được đổ. Được ở lại tối đa ${TYPHU_JAIL_MAX} lượt; hết lượt bắt buộc trả. Đang ở tù thì đất của mình không thu được tiền thuê.`,
   `Thiếu tiền: bảng bán hiện từng lô một (ô đó được chiếu sáng trên bàn). Chọn bán 1 nhà, 2 nhà… hoặc bán cả lô (đất + nhà); "Bỏ qua" để xem lô tiếp theo. Mọi thứ bán được ${Math.round(TYPHU_SELL_RATE * 100)}% giá mua. Chỉ phá sản khi đã bán hết mà vẫn thiếu. Treo máy quá 60 giây thì hệ thống bán giúp.`,
+  `Bão giá 📈: từ vòng ${TYPHU_INFLATION_FROM}, cứ ${TYPHU_INFLATION_EVERY} vòng thì giá đất, nhà, ga và tiền thuê tăng ${Math.round(TYPHU_INFLATION_RATE * 100)}%. Bán lại cũng được theo giá mới.`,
+  `Hồn ma báo oán 👻: phá sản rồi thì mỗi vòng được ám 1 người còn chơi: giật ${Math.round(TYPHU_HAUNT_RATE * 100)}% tiền mặt, kéo lùi ${TYPHU_HAUNT_PULL} ô, hoặc cúp điện 1 ô khỏi thu thuê tới hết vòng sau. Mỗi người chỉ bị ám 1 lần mỗi vòng.`,
   'Không có thắng nhanh: chỉ người cuối cùng còn trụ lại mới thắng.',
   'Nút x1/x2/x3 chỉnh tốc độ cho cả bàn. Chủ phòng có thể Tổng kết sớm: xếp theo tổng tài sản.',
 ];
@@ -1613,8 +1671,8 @@ function DecisionBody(p: {
             {rows.map(([k, v]) => (
               <View key={k} style={dc.rentRow}><T style={dc.rentK}>{k}</T><T style={dc.rentV}>{typeof v === 'number' ? `${money(v)}$` : v}</T></View>
             ))}
-            {afford && c.kind === 'land' && <T style={dc.note}>Mỗi lần nâng nhà: -{money(TYPHU_GROUPS[c.group].house)}$. Đủ bộ cùng màu: mọi mức thuê x2</T>}
-            {afford && c.kind === 'station' && <T style={dc.note}>Ga nâng sao: -{money(TYPHU_STATION_UPGRADE)}$/sao, mỗi sao x2 tiền thuê</T>}
+            {afford && c.kind === 'land' && <T style={dc.note}>Mỗi lần nâng nhà: -{money(upgradeCostOf(i))}$. Đủ bộ cùng màu: mọi mức thuê x2</T>}
+            {afford && c.kind === 'station' && <T style={dc.note}>Ga nâng sao: -{money(upgradeCostOf(i))}$/sao, mỗi sao x2 tiền thuê</T>}
             <View testID="decision-cash" style={dc.cashBox}>
               <View style={dc.rentRow}><T style={dc.cashK}>Bạn đang có</T><T style={dc.cashV}>{money(cash)}$</T></View>
               <View style={dc.rentRow}>

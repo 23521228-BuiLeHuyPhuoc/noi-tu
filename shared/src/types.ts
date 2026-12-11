@@ -1,5 +1,5 @@
 import type { MemeId } from './memes';
-import type { TyPhuMovement } from './typhu';
+import type { TyPhuHaunt, TyPhuMovement } from './typhu';
 import type { DiceRollView, ThrowImpulse } from './dice';
 import type { MaSoiView } from './masoi';
 import type { GianDiepView } from './giandiep';
@@ -301,6 +301,8 @@ export interface PublicPlayer {
   account?: boolean;
   /** người chơi máy */
   bot?: boolean;
+  /** đang bật tự chơi (tài khoản quản trị, chỉ Cờ tỷ phú): máy đánh hộ */
+  auto?: boolean;
   /** đội người chơi đã tự chọn ở phòng chờ (game chia đội) */
   team?: TeamId;
   /** nhân vật meme độc quyền người chơi chọn trong phòng chờ (ai chọn trước được trước) */
@@ -521,7 +523,7 @@ export interface BauCuaView {
 
 // ================= Cờ tỷ phú =================
 
-export type TyPhuLogKind = 'buy' | 'rent' | 'jail' | 'card' | 'bankrupt' | 'start' | 'build' | 'tax' | 'info';
+export type TyPhuLogKind = 'buy' | 'rent' | 'jail' | 'card' | 'bankrupt' | 'start' | 'build' | 'tax' | 'info' | 'ghost';
 
 export interface TyPhuView {
   type: 'typhu';
@@ -597,6 +599,18 @@ export interface TyPhuView {
   court?: { targets: string[] } | null;
   /** step portal: những ô Cổng dịch chuyển cho bay tới */
   portal?: { cells: number[] } | null;
+  /** vòng đang chơi (bắt đầu từ 1) */
+  round?: number;
+  /** số lần Bão giá đã xảy ra: giá đất, nhà, tiền thuê trên bàn đã tăng theo (xem typhuBoardOf) */
+  inflation?: number;
+  /** hồn ma (người đã phá sản) còn quyền ám trong vòng này */
+  ghosts?: string[];
+  /** người ám được vòng này (mỗi người chỉ bị ám 1 lần mỗi vòng) */
+  hauntable?: string[];
+  /** những ô đang bị hồn ma cúp điện: không thu được tiền thuê */
+  blackouts?: number[];
+  /** lần ám gần nhất (để hiện thông báo cho nạn nhân) */
+  haunt?: { id: number; by: string; target: string; kind: TyPhuHaunt; amount?: number; cell?: number } | null;
 }
 
 // ================= Hành động trong game =================
@@ -634,6 +648,8 @@ export type GameAction =
   | { type: 'tp_sue'; target: string }
   /** Cờ tỷ phú, ô Cổng dịch chuyển (step portal): bay tới ô `cell` */
   | { type: 'tp_portal'; cell: number }
+  /** Cờ tỷ phú, người đã phá sản thành ma: ám `target` (blackout: ô `cell` của người đó) */
+  | { type: 'tp_haunt'; target: string; kind: TyPhuHaunt; cell?: number }
   | { type: 'speed'; value: number }
   | { type: 'ms_night'; target?: string | null; target2?: string | null; save?: boolean; poison?: string | null }
   | { type: 'ms_wolfChat'; text: string }
@@ -980,6 +996,8 @@ export interface ClientToServerEvents {
   'room:kick': (p: { playerId: string }, ack: (r: Ack) => void) => void;
   'fun:send': (f: FunSend, ack: (r: FunAck) => void) => void;
   'fun:chaos': (ack: (r: ChaosAck) => void) => void;
+  /** admin: bật / tắt tự chơi Cờ tỷ phú */
+  'game:auto': (p: { on: boolean }, ack: (r: Ack) => void) => void;
   /** lượt chọc miễn phí hôm nay */
   'fun:quota': (ack: (r: { free: number; left: number }) => void) => void;
   // cửa hàng + điểm danh (chỉ tài khoản)

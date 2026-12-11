@@ -139,6 +139,8 @@ function playAudited(n: number, seed: number, shuffleBoard = false) {
 
   for (let step = 0; step < 6000 && !finished.length; step++) {
     const s = v();
+    // bão giá: đối chiếu theo giá của vòng đang chơi
+    setTyPhuBoard(typhuBoardOf(s.layout, s.inflation));
     const cur = s.currentPlayerId!;
     if (s.movement) { settle(); continue; }
     if (s.step === 'wait') { vi.advanceTimersByTime(Math.max(1500, (s.turnEndsAt ?? 0) - Date.now() + 1)); continue; }
